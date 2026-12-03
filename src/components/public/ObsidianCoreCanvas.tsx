@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 type MotionState = {
   hovering: boolean;
+  hoverBlend: number;
   dragging: boolean;
   pointerX: number;
   pointerY: number;
@@ -26,10 +27,9 @@ const FINAL_QUAT = new THREE.Quaternion();
 const TMP_EULER = new THREE.Euler(0, 0, 0, "YXZ");
 
 /**
- * Precision-machined architectural band ring with smooth chamfered bevels.
- * Balanced segment count (48 curve, 3 bevel) gives razor-sharp silhouettes at locked 60–120 FPS.
+ * Slim, precision-machined architectural band ring with clean chamfered bevels.
  */
-function createMachinedRing(outerR: number, innerR: number, depth: number, bevel = 0.026, arc = Math.PI * 2) {
+function createSleekRing(outerR: number, innerR: number, depth: number, bevel = 0.018, arc = Math.PI * 2) {
   const shape = new THREE.Shape();
   if (arc >= Math.PI * 2 - 0.001) {
     shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
@@ -44,68 +44,76 @@ function createMachinedRing(outerR: number, innerR: number, depth: number, bevel
   const geom = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelSegments: 3,
+    bevelSegments: 4,
     steps: 1,
     bevelSize: bevel,
     bevelThickness: bevel,
-    curveSegments: 48,
+    curveSegments: 64,
   });
   geom.center();
   return geom;
 }
 
-function ObsidianSculpture({ motion }: { motion: React.MutableRefObject<MotionState> }) {
+function ObsidianSculpture({
+  motion,
+  onHoverChange,
+}: {
+  motion: React.MutableRefObject<MotionState>;
+  onHoverChange: (hovered: boolean) => void;
+}) {
   const rootRef = useRef<THREE.Group>(null);
   const outerRing = useRef<THREE.Group>(null);
   const midRing = useRef<THREE.Group>(null);
   const innerRing = useRef<THREE.Group>(null);
   const crystalCore = useRef<THREE.Group>(null);
 
+  // Sculptural, well-proportioned slim rings (max radius ~1.48) so the full assembly
+  // always stays well inside the camera frustum with generous margin and zero edge clipping.
   const geometries = useMemo(() => {
     return {
-      outerBand: createMachinedRing(1.74, 1.50, 0.18, 0.03),
-      twinBand: createMachinedRing(1.68, 1.54, 0.075, 0.016),
-      midBand: createMachinedRing(1.44, 1.24, 0.15, 0.025),
-      arcWingA: createMachinedRing(1.88, 1.70, 0.10, 0.02, Math.PI * 0.42),
-      arcWingB: createMachinedRing(1.84, 1.68, 0.09, 0.018, Math.PI * 0.34),
-      innerBand: createMachinedRing(0.95, 0.78, 0.11, 0.02),
-      hubBand: createMachinedRing(0.56, 0.45, 0.08, 0.014),
+      outerBand: createSleekRing(1.42, 1.30, 0.11, 0.018),
+      twinBand: createSleekRing(1.38, 1.31, 0.045, 0.01),
+      midBand: createSleekRing(1.18, 1.07, 0.095, 0.016),
+      arcWingA: createSleekRing(1.50, 1.43, 0.055, 0.012, Math.PI * 0.36),
+      arcWingB: createSleekRing(1.48, 1.41, 0.05, 0.011, Math.PI * 0.28),
+      innerBand: createSleekRing(0.84, 0.75, 0.075, 0.013),
     };
   }, []);
 
-  // Fast, single-pass PBR metallic materials — ultra-crisp specular highlights without multi-pass GPU stall
+  // Refined dark graphite, brushed titanium, and champagne-gold metallic finishes
+  // with smooth specular roll-off (no harsh white blowout or flat pitch-black voids).
   const materials = useMemo(() => {
-    const obsidianMetal = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#10151e"),
-      metalness: 0.96,
-      roughness: 0.18,
-      envMapIntensity: 1.9,
-    });
-    const satinTitanium = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#1c2533"),
-      metalness: 0.92,
+    const obsidianGraphite = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#1f2735"),
+      metalness: 0.9,
       roughness: 0.26,
+      envMapIntensity: 1.35,
+    });
+    const brushedTitanium = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#2f3b4d"),
+      metalness: 0.86,
+      roughness: 0.32,
+      envMapIntensity: 1.25,
+    });
+    const darkCrystal = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#151c27"),
+      metalness: 0.94,
+      roughness: 0.14,
       envMapIntensity: 1.65,
     });
-    const mirrorObsidian = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#0b0f17"),
-      metalness: 0.98,
-      roughness: 0.07,
-      envMapIntensity: 2.35,
-    });
-    const silverEdge = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#e2e6ed"),
-      metalness: 1,
-      roughness: 0.1,
-      envMapIntensity: 2.0,
+    const silverTrim = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#cfd6e0"),
+      metalness: 0.96,
+      roughness: 0.18,
+      envMapIntensity: 1.4,
     });
     const champagneGold = new THREE.MeshStandardMaterial({
       color: new THREE.Color("#c6a875"),
-      metalness: 0.96,
-      roughness: 0.16,
-      envMapIntensity: 1.9,
+      metalness: 0.94,
+      roughness: 0.2,
+      envMapIntensity: 1.5,
     });
-    return { obsidianMetal, satinTitanium, mirrorObsidian, silverEdge, champagneGold };
+    return { obsidianGraphite, brushedTitanium, darkCrystal, silverTrim, champagneGold };
   }, []);
 
   useEffect(() => {
@@ -116,12 +124,16 @@ function ObsidianSculpture({ motion }: { motion: React.MutableRefObject<MotionSt
   }, [geometries, materials]);
 
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.033); // clamp spikes so motion stays silky
+    const dt = Math.min(delta, 0.033);
     const m = motion.current;
     const root = rootRef.current;
     if (!root) return;
 
-    // Apply world-space angular velocity (from scroll wheel or drag momentum) via quaternions (zero gimbal lock)
+    // Smoothly blend hover tilt in/out so entering or leaving never snaps
+    const targetBlend = m.hovering ? 1 : 0;
+    m.hoverBlend = THREE.MathUtils.lerp(m.hoverBlend, targetBlend, 1 - Math.exp(-5.5 * dt));
+
+    // Apply weighted angular momentum (scroll wheel & drag inertia) via quaternions
     const speedSq = m.angVelX * m.angVelX + m.angVelY * m.angVelY + m.angVelZ * m.angVelZ;
     if (speedSq > 1e-7) {
       if (Math.abs(m.angVelX) > 1e-5) {
@@ -138,104 +150,123 @@ function ObsidianSculpture({ motion }: { motion: React.MutableRefObject<MotionSt
       }
       m.targetQuat.normalize();
 
-      const decay = Math.exp(-3.1 * dt);
+      const decay = Math.exp(-2.6 * dt);
       m.angVelX *= decay;
       m.angVelY *= decay;
       m.angVelZ *= decay;
     }
 
-    // Gentle idle orbital rotation when not actively dragging
+    // Calm, continuous luxury orbital drift when idle
     if (!m.dragging) {
-      TMP_QUAT.setFromAxisAngle(AXIS_Y, 0.14 * dt);
+      TMP_QUAT.setFromAxisAngle(AXIS_Y, 0.12 * dt);
       m.targetQuat.premultiply(TMP_QUAT);
       m.targetQuat.normalize();
     }
 
-    // Subtle cursor-following tilt when hovering directly over the object
-    const tiltX = m.hovering ? -m.pointerY * 0.28 : 0;
-    const tiltY = m.hovering ? m.pointerX * 0.34 : 0;
+    // Smooth cursor-following tilt scaled by hoverBlend
+    const tiltX = -m.pointerY * 0.24 * m.hoverBlend;
+    const tiltY = m.pointerX * 0.30 * m.hoverBlend;
     TMP_EULER.set(tiltX, tiltY, 0, "YXZ");
     TILT_QUAT.setFromEuler(TMP_EULER);
     FINAL_QUAT.copy(TILT_QUAT).multiply(m.targetQuat);
 
-    // Frame-rate independent spherical interpolation
-    const alpha = 1 - Math.exp(-8.5 * dt);
+    const alpha = 1 - Math.exp(-7.5 * dt);
     m.currentQuat.slerp(FINAL_QUAT, alpha);
     root.quaternion.copy(m.currentQuat);
 
-    // Calm floating breath + harmonious counter-rotating inner rings
+    // Subtle floating breath + serene counter-rotating rings
     const t = state.clock.elapsedTime;
-    root.position.y = Math.sin(t * 0.75) * 0.06;
+    root.position.y = Math.sin(t * 0.65) * 0.055;
 
-    if (outerRing.current) outerRing.current.rotation.z = t * 0.08;
-    if (midRing.current) midRing.current.rotation.x = -t * 0.12;
-    if (innerRing.current) innerRing.current.rotation.y = t * 0.17;
+    if (outerRing.current) outerRing.current.rotation.z = t * 0.06;
+    if (midRing.current) midRing.current.rotation.x = -t * 0.095;
+    if (innerRing.current) innerRing.current.rotation.y = t * 0.14;
     if (crystalCore.current) {
-      crystalCore.current.rotation.y = -t * 0.2;
-      crystalCore.current.rotation.x = Math.sin(t * 0.5) * 0.16;
+      crystalCore.current.rotation.y = -t * 0.18;
+      crystalCore.current.rotation.x = Math.sin(t * 0.45) * 0.14;
     }
   });
 
   return (
-    <group ref={rootRef} scale={1.06}>
-      {/* Primary architectural double-band ring */}
-      <group ref={outerRing} rotation={[0.52, 0.38, -0.32]}>
-        <mesh geometry={geometries.outerBand} material={materials.obsidianMetal} />
-        <mesh geometry={geometries.twinBand} material={materials.satinTitanium} position={[0, 0, 0.17]} />
-        <mesh material={materials.silverEdge} position={[0, 0, 0.11]}>
-          <torusGeometry args={[1.62, 0.009, 12, 72]} />
-        </mesh>
-        <mesh material={materials.champagneGold} position={[0, 0, -0.11]}>
-          <torusGeometry args={[1.62, 0.009, 12, 72]} />
-        </mesh>
-        {/* Machined clasp accent */}
-        <group position={[1.62, 0, 0.04]} rotation={[0, 0, Math.PI / 2]}>
-          <mesh material={materials.satinTitanium}>
-            <boxGeometry args={[0.34, 0.22, 0.28]} />
+    <group>
+      {/* Invisible bounding sphere for exact object-only hover detection (never triggers outside the sculpture) */}
+      <mesh
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          motion.current.hovering = true;
+          onHoverChange(true);
+        }}
+        onPointerOut={(e) => {
+          e.stopPropagation();
+          if (!motion.current.dragging) {
+            motion.current.hovering = false;
+            onHoverChange(false);
+          }
+        }}
+      >
+        <sphereGeometry args={[1.56, 16, 16]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
+      <group ref={rootRef}>
+        {/* Primary outer precision gyro ring */}
+        <group ref={outerRing} rotation={[0.48, 0.36, -0.28]}>
+          <mesh geometry={geometries.outerBand} material={materials.obsidianGraphite} />
+          <mesh geometry={geometries.twinBand} material={materials.brushedTitanium} position={[0, 0, 0.105]} />
+          <mesh material={materials.silverTrim} position={[0, 0, 0.068]}>
+            <torusGeometry args={[1.36, 0.006, 12, 84]} />
           </mesh>
-          <mesh material={materials.champagneGold} position={[0, 0, 0.146]}>
-            <boxGeometry args={[0.24, 0.026, 0.014]} />
+          <mesh material={materials.champagneGold} position={[0, 0, -0.068]}>
+            <torusGeometry args={[1.36, 0.006, 12, 84]} />
+          </mesh>
+          {/* Precision architectural clasp */}
+          <group position={[1.36, 0, 0.02]} rotation={[0, 0, Math.PI / 2]}>
+            <mesh material={materials.brushedTitanium}>
+              <boxGeometry args={[0.24, 0.15, 0.18]} />
+            </mesh>
+            <mesh material={materials.champagneGold} position={[0, 0, 0.095]}>
+              <boxGeometry args={[0.16, 0.02, 0.012]} />
+            </mesh>
+          </group>
+          {/* Floating slim wing arcs */}
+          <mesh geometry={geometries.arcWingA} material={materials.brushedTitanium} rotation={[0, 0, 2.25]} position={[0, 0, -0.04]} />
+          <mesh geometry={geometries.arcWingB} material={materials.obsidianGraphite} rotation={[0, 0, -0.75]} position={[0, 0, 0.05]} />
+        </group>
+
+        {/* Secondary interlocking oblique ring */}
+        <group ref={midRing} rotation={[-0.74, 0.82, 0.38]}>
+          <mesh geometry={geometries.midBand} material={materials.obsidianGraphite} />
+          <mesh material={materials.champagneGold} position={[0, 0, 0.058]}>
+            <torusGeometry args={[1.125, 0.007, 12, 84]} />
+          </mesh>
+          <mesh material={materials.silverTrim} position={[0, 0, -0.058]}>
+            <torusGeometry args={[1.125, 0.005, 12, 84]} />
           </mesh>
         </group>
-        {/* Sculpted outer wing arcs */}
-        <mesh geometry={geometries.arcWingA} material={materials.satinTitanium} rotation={[0, 0, 2.3]} position={[0, 0, -0.07]} />
-        <mesh geometry={geometries.arcWingB} material={materials.obsidianMetal} rotation={[0, 0, -0.7]} position={[0, 0, 0.09]} />
-      </group>
 
-      {/* Secondary interlocking oblique band */}
-      <group ref={midRing} rotation={[-0.78, 0.85, 0.42]}>
-        <mesh geometry={geometries.midBand} material={materials.obsidianMetal} />
-        <mesh material={materials.champagneGold} position={[0, 0, 0.09]}>
-          <torusGeometry args={[1.34, 0.01, 12, 72]} />
-        </mesh>
-        <mesh material={materials.silverEdge} position={[0, 0, -0.09]}>
-          <torusGeometry args={[1.34, 0.007, 12, 72]} />
-        </mesh>
-      </group>
+        {/* Inner gimbal ring */}
+        <group ref={innerRing} rotation={[1.04, -0.48, 0.72]}>
+          <mesh geometry={geometries.innerBand} material={materials.brushedTitanium} />
+          <mesh material={materials.champagneGold}>
+            <torusGeometry args={[0.795, 0.006, 12, 64]} />
+          </mesh>
+        </group>
 
-      {/* Inner precision gimbal */}
-      <group ref={innerRing} rotation={[1.08, -0.52, 0.78]}>
-        <mesh geometry={geometries.innerBand} material={materials.satinTitanium} />
-        <mesh geometry={geometries.hubBand} material={materials.obsidianMetal} rotation={[Math.PI / 2, 0, 0]} />
-        <mesh material={materials.silverEdge}>
-          <torusGeometry args={[0.86, 0.008, 12, 64]} />
-        </mesh>
-      </group>
-
-      {/* Polished dark-mirror obsidian crystal core */}
-      <group ref={crystalCore}>
-        <mesh material={materials.mirrorObsidian} position={[-0.45, 0.55, 0.45]} rotation={[0.42, 0.62, 0.18]}>
-          <octahedronGeometry args={[0.56, 0]} />
-        </mesh>
-        <mesh material={materials.mirrorObsidian} position={[0.44, -0.46, -0.26]} rotation={[-0.35, 0.25, 0.52]}>
-          <icosahedronGeometry args={[0.45, 0]} />
-        </mesh>
-        <mesh material={materials.obsidianMetal}>
-          <dodecahedronGeometry args={[0.34, 0]} />
-        </mesh>
-        <mesh material={materials.champagneGold} rotation={[Math.PI / 2, 0.2, 0]}>
-          <torusGeometry args={[0.43, 0.012, 12, 48]} />
-        </mesh>
+        {/* Prominent, razor-faceted dark obsidian crystal core */}
+        <group ref={crystalCore}>
+          <mesh material={materials.darkCrystal} rotation={[0.35, 0.55, 0.15]}>
+            <octahedronGeometry args={[0.52, 0]} />
+          </mesh>
+          <mesh material={materials.champagneGold} rotation={[Math.PI / 2, 0.25, 0]}>
+            <torusGeometry args={[0.62, 0.009, 12, 64]} />
+          </mesh>
+          <mesh material={materials.obsidianGraphite} position={[-0.36, 0.38, 0.28]} rotation={[0.4, 0.3, 0.2]}>
+            <icosahedronGeometry args={[0.20, 0]} />
+          </mesh>
+          <mesh material={materials.obsidianGraphite} position={[0.34, -0.34, -0.22]} rotation={[-0.3, 0.4, 0.5]}>
+            <octahedronGeometry args={[0.18, 0]} />
+          </mesh>
+        </group>
       </group>
     </group>
   );
@@ -248,20 +279,21 @@ export default function ObsidianCoreCanvas({ hint }: { hint: string }) {
 
   const motion = useRef<MotionState>({
     hovering: false,
+    hoverBlend: 0,
     dragging: false,
     pointerX: 0,
     pointerY: 0,
     angVelX: 0,
     angVelY: 0,
     angVelZ: 0,
-    targetQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.28, 0)),
-    currentQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.28, 0)),
+    targetQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, -0.32, 0)),
+    currentQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, -0.32, 0)),
   });
 
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
 
-  // Roll on mouse scroll ONLY when cursor is pointed directly over the object.
-  // Outside the object, scroll behaves as normal page scroll.
+  // Intercept wheel ONLY when the cursor is directly over the 3D sculpture itself.
+  // Anywhere outside the sculpture (even inside the canvas padding), normal page scroll works untouched.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -273,19 +305,14 @@ export default function ObsidianCoreCanvas({ hint }: { hint: string }) {
 
       const dy = Math.max(-120, Math.min(120, e.deltaY));
       const dx = Math.max(-120, Math.min(120, e.deltaX));
-      motion.current.angVelX += dy * 0.022;
-      motion.current.angVelY += dx * 0.022 + dy * 0.008;
-      motion.current.angVelZ += dy * 0.005;
+      motion.current.angVelX = Math.max(-3.8, Math.min(3.8, motion.current.angVelX + dy * 0.0085));
+      motion.current.angVelY = Math.max(-3.8, Math.min(3.8, motion.current.angVelY + dx * 0.0085 + dy * 0.0035));
+      motion.current.angVelZ = Math.max(-2.0, Math.min(2.0, motion.current.angVelZ + dy * 0.002));
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
-
-  const handlePointerEnter = () => {
-    motion.current.hovering = true;
-    setHovered(true);
-  };
 
   const handlePointerLeave = () => {
     motion.current.hovering = false;
@@ -296,6 +323,7 @@ export default function ObsidianCoreCanvas({ hint }: { hint: string }) {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!motion.current.hovering) return;
     motion.current.dragging = true;
     lastPointer.current = { x: e.clientX, y: e.clientY };
     setDragging(true);
@@ -319,76 +347,75 @@ export default function ObsidianCoreCanvas({ hint }: { hint: string }) {
     if (motion.current.dragging && lastPointer.current) {
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
-      TMP_QUAT.setFromAxisAngle(AXIS_Y, dx * 0.0085);
+      TMP_QUAT.setFromAxisAngle(AXIS_Y, dx * 0.007);
       motion.current.targetQuat.premultiply(TMP_QUAT);
-      TMP_QUAT.setFromAxisAngle(AXIS_X, dy * 0.0085);
+      TMP_QUAT.setFromAxisAngle(AXIS_X, dy * 0.007);
       motion.current.targetQuat.premultiply(TMP_QUAT);
       motion.current.targetQuat.normalize();
-      motion.current.angVelY = dx * 0.032;
-      motion.current.angVelX = dy * 0.032;
+      motion.current.angVelY = Math.max(-3.5, Math.min(3.5, dx * 0.025));
+      motion.current.angVelX = Math.max(-3.5, Math.min(3.5, dy * 0.025));
       lastPointer.current = { x: e.clientX, y: e.clientY };
     }
   };
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full">
-      {/* Soft cinematic studio halo behind the sculpture */}
+      {/* Soft ambient studio glow — no hard box or circular boundary */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-4 rounded-full blur-3xl transition-opacity duration-700"
+        className="pointer-events-none absolute inset-0 rounded-full blur-3xl transition-opacity duration-700"
         style={{
-          opacity: hovered ? 0.72 : 0.48,
+          opacity: hovered ? 0.65 : 0.42,
           background:
-            "radial-gradient(circle at 42% 38%, rgba(232,233,236,0.14) 0%, rgba(198,168,117,0.16) 35%, rgba(21,28,38,0.22) 62%, transparent 78%)",
+            "radial-gradient(circle at 50% 48%, rgba(198,168,117,0.14) 0%, rgba(120,140,155,0.12) 38%, transparent 72%)",
         }}
       />
 
-      {/* Seamless borderless interactive hit-zone closely wrapping the object */}
+      {/* Spacious unclipped canvas container (no rounded-full clipping, camera pulled back so 0% edge cuts) */}
       <div
         ref={containerRef}
-        onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerMove={handlePointerMove}
         role="img"
         aria-label="Interactive 3D obsidian gyroscopic core. Move cursor or drag to rotate, scroll while hovering to spin."
-        className={`relative w-[320px] h-[320px] sm:w-[430px] sm:h-[430px] lg:w-[500px] lg:h-[500px] rounded-full select-none touch-none ${
+        className={`relative w-full max-w-[540px] aspect-square select-none ${
           dragging ? "cursor-grabbing" : hovered ? "cursor-grab" : "cursor-default"
         }`}
       >
         <Canvas
           dpr={[1, 1.5]}
-          camera={{ position: [0, 0, 5.4], fov: 36 }}
+          camera={{ position: [0, 0, 7.0], fov: 36 }}
           gl={{
             antialias: true,
             alpha: true,
             powerPreference: "high-performance",
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.32,
+            toneMappingExposure: 1.18,
           }}
         >
-          <ambientLight intensity={0.22} />
-          <directionalLight position={[5, 7, 5]} intensity={2.4} color="#f8fafc" />
-          <directionalLight position={[-6, -2, 3]} intensity={1.0} color="#8ba1b5" />
-          <pointLight position={[0.4, 0.2, 1.8]} intensity={1.6} distance={6} color="#c6a875" />
+          <ambientLight intensity={0.35} />
+          <directionalLight position={[5, 6, 6]} intensity={1.8} color="#eef2f7" />
+          <directionalLight position={[-6, -3, 4]} intensity={0.95} color="#788c9b" />
+          <pointLight position={[0.6, 0.5, 2.2]} intensity={1.4} distance={7} color="#c6a875" />
 
-          {/* Pre-baked once (frames={1}) at 64px for instant GPU rendering + crisp studio reflections */}
+          {/* Soft, balanced architectural studio lightformers (pre-baked once) */}
           <Environment resolution={64} frames={1}>
-            <Lightformer form="rect" intensity={5.0} position={[0, 5, 3]} rotation={[Math.PI / 3, 0, 0]} scale={[8, 0.9, 1]} color="#ffffff" />
-            <Lightformer form="rect" intensity={3.5} position={[-5, 2, 2]} rotation={[0, Math.PI / 2.5, 0]} scale={[6, 0.7, 1]} color="#dbe4f0" />
-            <Lightformer form="rect" intensity={3.2} position={[5, -2, 2]} rotation={[0, -Math.PI / 2.5, 0]} scale={[5, 0.8, 1]} color="#c6a875" />
-            <Lightformer form="ring" intensity={2.5} position={[0, -5, -2]} rotation={[-Math.PI / 2, 0, 0]} scale={5} color="#788c9b" />
-            <Lightformer form="rect" intensity={2.8} position={[0, 1, -6]} scale={[10, 2, 1]} color="#e8e9ec" />
+            <Lightformer form="rect" intensity={2.6} position={[0, 6, 4]} rotation={[Math.PI / 3, 0, 0]} scale={[10, 2.5, 1]} color="#f1f5f9" />
+            <Lightformer form="rect" intensity={2.0} position={[-6, 2, 3]} rotation={[0, Math.PI / 2.5, 0]} scale={[8, 2.0, 1]} color="#cbd5e1" />
+            <Lightformer form="rect" intensity={2.2} position={[6, -2, 3]} rotation={[0, -Math.PI / 2.5, 0]} scale={[7, 2.2, 1]} color="#c6a875" />
+            <Lightformer form="ring" intensity={1.5} position={[0, -6, -2]} rotation={[-Math.PI / 2, 0, 0]} scale={7} color="#788c9b" />
+            <Lightformer form="rect" intensity={1.6} position={[0, 1, -7]} scale={[12, 4, 1]} color="#e8e9ec" />
           </Environment>
 
-          <ObsidianSculpture motion={motion} />
+          <ObsidianSculpture motion={motion} onHoverChange={setHovered} />
         </Canvas>
       </div>
 
       {/* Minimal interaction cue */}
       <div
-        className={`mt-2 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] tracking-wide border transition-colors duration-300 ${
+        className={`-mt-2 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] tracking-wide border transition-colors duration-300 ${
           hovered
             ? "border-gold/40 bg-gold/10 text-gold"
             : "border-white/[0.08] bg-midnight/40 text-steel"
