@@ -41,8 +41,38 @@ export default async function ServicesPage() {
       : []),
   ];
 
+  const faqs = [
+    {
+      q: "Which regions and time zones does Hammad Saif Corp. serve?",
+      a: "We work remotely with businesses primarily across Australia and Europe, as well as global clients. All milestones, demos, and communications are scheduled smoothly around your local business hours.",
+    },
+    {
+      q: "How do you structure project pricing and timelines?",
+      a: "Every engagement begins with a clear written scope covering deliverables, milestones, timeline, and transparent fixed or milestone-based pricing before engineering begins.",
+    },
+    {
+      q: "Do your websites include technical SEO and performance optimization?",
+      a: "Yes. Every site is engineered with server-side rendering, semantic HTML, structured JSON-LD data, clean canonical URLs, XML sitemaps, and Core Web Vitals optimization from day one.",
+    },
+    {
+      q: "Can you automate our CRM, leads, and internal workflows?",
+      a: "Yes. We build reliable automations using GoHighLevel, n8n, Zapier, Make.com, and custom API integrations so leads, emails, and operational data flow automatically without manual entry.",
+    },
+  ];
+
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       <section className="border-b border-white/[0.07] py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 max-w-3xl space-y-4">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Our Services</p>
@@ -102,6 +132,24 @@ export default async function ServicesPage() {
           </section>
         ))}
       </div>
+
+      {/* Frequently Asked Questions */}
+      <section className="border-t border-white/[0.07] bg-[#0b0e15] py-20">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8 space-y-10">
+          <div className="max-w-2xl space-y-2">
+            <p className="text-xs uppercase tracking-[0.22em] text-gold">FAQ</p>
+            <h2 className="font-display text-3xl font-semibold text-silver">Common questions</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {faqs.map((f) => (
+              <div key={f.q} className="rounded-2xl glass-panel p-6 space-y-2">
+                <h3 className="font-display text-base font-semibold text-silver">{f.q}</h3>
+                <p className="text-sm text-steel leading-relaxed">{f.a}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <CtaSection />
     </>

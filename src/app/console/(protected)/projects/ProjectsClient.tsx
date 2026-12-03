@@ -294,23 +294,23 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
                 className="absolute inset-x-0 top-0 h-[2px]"
                 style={{ background: `linear-gradient(90deg, ${draft.themePrimary}, ${draft.themeSecondary})` }}
               />
-              <div className="flex items-start justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div
-                  className="h-12 w-12 rounded-xl flex items-center justify-center p-2 border overflow-hidden"
-                  style={{ backgroundColor: "#232B38", borderColor: `${draft.themePrimary}45` }}
+                  className="h-14 max-w-[190px] min-w-[56px] rounded-xl px-3 py-2 flex items-center justify-center border overflow-hidden"
+                  style={{ backgroundColor: "rgba(255,255,255,0.08)", borderColor: `${draft.themePrimary}45` }}
                 >
                   {draft.logoUrl || draft.faviconUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={draft.logoUrl || draft.faviconUrl} alt="" className="max-h-full max-w-full object-contain" />
+                    <img src={draft.logoUrl || draft.faviconUrl} alt="" className="max-h-10 w-auto max-w-[164px] object-contain" />
                   ) : (
                     <span className="font-display text-lg font-semibold" style={{ color: draft.themePrimary }}>
-                      {(draft.title || "P").slice(0, 1).toUpperCase()}
+                      {(draft.title || "P").slice(0, 2).toUpperCase()}
                     </span>
                   )}
                 </div>
                 <span
-                  className="rounded-full px-2.5 py-1 text-[11px] border"
-                  style={{ borderColor: `${draft.themePrimary}45`, color: draft.themePrimary }}
+                  className="rounded-full px-2.5 py-1 text-[11px] font-semibold border shrink-0"
+                  style={{ borderColor: `${draft.themePrimary}60`, color: draft.themePrimary }}
                 >
                   Visit live ↗
                 </span>

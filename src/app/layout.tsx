@@ -24,6 +24,7 @@ export const viewport: Viewport = {
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSettings("seo");
   const general = await getSettings("general");
+  const gscToken = process.env.GOOGLE_SITE_VERIFICATION?.trim();
   return {
     metadataBase: new URL(siteUrl()),
     title: {
@@ -31,9 +32,43 @@ export async function generateMetadata(): Promise<Metadata> {
       template: seo.titleTemplate || `%s | ${general.legalName}`,
     },
     description: seo.defaultDescription,
-    robots: seo.allowIndexing ? { index: true, follow: true } : { index: false, follow: false },
+    applicationName: general.legalName,
+    authors: [{ name: "Hammad Saif", url: siteUrl("/about") }],
+    creator: general.legalName,
+    publisher: general.legalName,
+    category: "technology",
+    keywords: [
+      "web development agency",
+      "custom web applications",
+      "Next.js development",
+      "Shopify development",
+      "WordPress development",
+      "technical SEO agency",
+      "workflow automation",
+      "GoHighLevel development",
+      "n8n automation",
+      "digital agency Australia",
+      "digital agency Europe",
+      "Hammad Saif Corp.",
+    ],
+    alternates: { canonical: siteUrl("/") },
+    robots: seo.allowIndexing
+      ? {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-video-preview": -1,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+          },
+        }
+      : { index: false, follow: false },
+    ...(gscToken ? { verification: { google: gscToken } } : {}),
     openGraph: {
       type: "website",
+      locale: "en_US",
       siteName: general.legalName,
       title: seo.defaultTitle,
       description: seo.defaultDescription,

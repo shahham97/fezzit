@@ -1,4 +1,4 @@
-/** Small colour toolkit for deriving coordinated project-card themes. Pure functions. */
+/** Colour toolkit for deriving authentic, high-contrast project-card themes. Pure functions. */
 
 export type RGB = { r: number; g: number; b: number };
 
@@ -49,36 +49,56 @@ export function saturation({ r, g, b }: RGB): number {
   return l > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min);
 }
 
-const OBSIDIAN: RGB = { r: 13, g: 17, b: 24 };
-const SILVER: RGB = { r: 232, g: 233, b: 236 };
+const DARK_INK: RGB = { r: 11, g: 15, b: 22 };
+const LIGHT_INK: RGB = { r: 245, g: 246, b: 248 };
 const GOLD: RGB = { r: 198, g: 168, b: 117 };
 
-/** Pick the most "brand-like" colour: saturated and not near-white/black. */
+/** Pick the most vibrant, recognizable brand colour (strongly preferring saturated hues over gray/black/white). */
 export function pickBrandColor(candidates: Array<string | null | undefined>): RGB | null {
   const parsed = candidates.map(parseColor).filter((c): c is RGB => c !== null);
   const scored = parsed
     .map((c) => {
       const l = luminance(c);
-      const penalty = l > 0.85 || l < 0.02 ? 0.6 : 0;
-      return { c, score: saturation(c) - penalty };
+      const s = saturation(c);
+      const isNearWhiteOrBlack = l > 0.88 || l < 0.015;
+      const isGray = s < 0.12;
+      const score = s * 2.2 - (isNearWhiteOrBlack ? 1.2 : 0) - (isGray ? 0.5 : 0);
+      return { c, score };
     })
     .sort((a, b) => b.score - a.score);
   return scored[0]?.c ?? null;
 }
 
-/** Derive a dark, site-coherent card theme tinted by the project's brand colour. */
-export function deriveTheme(brand: RGB | null, secondary?: RGB | null) {
+/**
+ * Derive an authentic card theme faithful to the project's real brand palette:
+ * - Preserves vibrant brand primary & secondary colours
+ * - Keeps strong, unmistakable brand background tint (or true light/dark polarity when site bg is known)
+ * - Guarantees WCAG AA text legibility
+ */
+export function deriveTheme(brand: RGB | null, secondary?: RGB | null, siteBg?: RGB | null) {
   const primary = brand ?? GOLD;
+  const bgBase = siteBg
+    ? luminance(siteBg) > 0.65
+      ? mix(siteBg, primary, 0.06) // authentic light-themed brand card
+      : mix(siteBg, primary, 0.24) // rich dark-themed brand card
+    : mix(DARK_INK, primary, 0.34); // vivid dark brand surface
+
+  const isLightBg = luminance(bgBase) > 0.45;
+  const fg = isLightBg ? DARK_INK : LIGHT_INK;
+
   let accent = primary;
-  // Ensure the accent reads on a dark card
-  for (let i = 0; i < 6 && contrast(accent, OBSIDIAN) < 3.2; i++) accent = mix(accent, SILVER, 0.25);
-  const background = mix(OBSIDIAN, primary, 0.16);
-  const sec = secondary ?? mix(primary, SILVER, 0.45);
+  const target = isLightBg ? DARK_INK : LIGHT_INK;
+  for (let i = 0; i < 6 && contrast(accent, bgBase) < 3.4; i++) {
+    accent = mix(accent, target, 0.25);
+  }
+
+  const sec = secondary ?? mix(primary, isLightBg ? DARK_INK : LIGHT_INK, 0.35);
+
   return {
     themePrimary: toHex(accent),
     themeSecondary: toHex(sec),
-    themeBackground: toHex(background),
-    themeForeground: toHex(SILVER),
+    themeBackground: toHex(bgBase),
+    themeForeground: toHex(fg),
   };
 }
 

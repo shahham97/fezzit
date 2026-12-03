@@ -160,14 +160,70 @@ async function firstImage(urls: string[], label: string, max = 3): Promise<Impor
   return null;
 }
 
-async function dominantFromMedia(buf: Buffer | null): Promise<RGB | null> {
+async function vibrantFromMedia(buf: Buffer | null): Promise<RGB | null> {
   if (!buf) return null;
   try {
-    const { dominant } = await sharp(buf).flatten({ background: "#ffffff" }).resize(64, 64, { fit: "inside" }).stats();
+    const { data, info } = await sharp(buf)
+      .resize(48, 48, { fit: "inside" })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    let best: RGB | null = null;
+    let bestScore = -1;
+    const buckets = new Map<string, { r: number; g: number; b: number; count: number }>();
+
+    for (let i = 0; i < data.length; i += info.channels) {
+      const a = data[i + 3] ?? 255;
+      if (a < 128) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      // Quantize to 16-step buckets to group dominant hues
+      const key = `${r >> 4},${g >> 4},${b >> 4}`;
+      const cur = buckets.get(key) ?? { r: 0, g: 0, b: 0, count: 0 };
+      cur.r += r;
+      cur.g += g;
+      cur.b += b;
+      cur.count += 1;
+      buckets.set(key, cur);
+    }
+
+    for (const bucket of buckets.values()) {
+      const c: RGB = { r: bucket.r / bucket.count, g: bucket.g / bucket.count, b: bucket.b / bucket.count };
+      const max = Math.max(c.r, c.g, c.b) / 255;
+      const min = Math.min(c.r, c.g, c.b) / 255;
+      const l = (max + min) / 2;
+      const s = max === min ? 0 : l > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min);
+      if (s < 0.18 || l < 0.08 || l > 0.92) continue;
+      const score = s * Math.log2(bucket.count + 1);
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    if (best) return best;
+    const { dominant } = await sharp(buf).flatten({ background: "#ffffff" }).resize(48, 48, { fit: "inside" }).stats();
     return dominant;
   } catch {
     return null;
   }
+}
+
+function cssBrandColors(root: HTMLElement): { brand: string[]; bg: string | null } {
+  const brand: string[] = [];
+  let bg: string | null = null;
+  const css = root
+    .querySelectorAll("style")
+    .map((s) => s.text)
+    .join("\n")
+    .slice(0, 60_000);
+  for (const m of css.matchAll(/--(?:primary|brand|accent|theme|gold|main)[\w-]*\s*:\s*(#[0-9a-fA-F]{3,6})/g)) {
+    brand.push(m[1]);
+  }
+  const bgMatch = css.match(/(?:body|:root)\s*\{[^}]*background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})/i);
+  if (bgMatch) bg = bgMatch[1];
+  return { brand: brand.slice(0, 8), bg };
 }
 
 async function loadMediaBuffer(id: string | null | undefined): Promise<Buffer | null> {
@@ -235,12 +291,24 @@ export async function importWebsite(input: string): Promise<ImportResult> {
   if (!ogImage) warnings.push("No Open Graph image found.");
 
   const themeMeta = meta(root, "theme-color", "msapplication-TileColor");
-  const logoColor = await dominantFromMedia(await loadMediaBuffer(logo?.mediaId ?? favicon?.mediaId));
-  const ogColor = await dominantFromMedia(await loadMediaBuffer(ogImage?.mediaId));
-  const brand = pickBrandColor([themeMeta, manifestTheme, logoColor ? toHex(logoColor) : null, ogColor ? toHex(ogColor) : null, manifestBg]);
+  const cssHints = cssBrandColors(root);
+  const logoColor = await vibrantFromMedia(await loadMediaBuffer(logo?.mediaId ?? favicon?.mediaId));
+  const ogColor = await vibrantFromMedia(await loadMediaBuffer(ogImage?.mediaId));
+  const brand = pickBrandColor([
+    ...cssHints.brand,
+    logoColor ? toHex(logoColor) : null,
+    themeMeta,
+    manifestTheme,
+    ogColor ? toHex(ogColor) : null,
+  ]);
   if (!brand) warnings.push("No distinctive brand colour detected — default palette applied.");
-  const secondaryCandidate = pickBrandColor([ogColor ? toHex(ogColor) : null, manifestBg].filter((c) => c && (!brand || toHex(parseColor(c) ?? brand) !== toHex(brand))));
-  const theme = deriveTheme(brand, secondaryCandidate);
+  const secondaryCandidate = pickBrandColor(
+    [ogColor ? toHex(ogColor) : null, themeMeta, ...cssHints.brand.slice(1)].filter(
+      (c) => c && (!brand || toHex(parseColor(c) ?? brand) !== toHex(brand)),
+    ),
+  );
+  const siteBg = parseColor(cssHints.bg ?? manifestBg);
+  const theme = deriveTheme(brand, secondaryCandidate, siteBg);
 
   return {
     finalUrl: base,

@@ -18,15 +18,63 @@ export default async function PublicLayout({ children }: { children: React.React
 
   const orgSchema = {
     "@context": "https://schema.org",
-    "@type": "Organization",
-    name: general.legalName,
-    url: siteUrl(),
-    logo: siteUrl("/brand/hs-social.svg"),
-    email: general.email,
-    foundingDate: general.foundedYear,
-    description: general.description,
-    areaServed: ["AU", "EU"],
-    sameAs: Object.values(general.social).filter(Boolean),
+    "@graph": [
+      {
+        "@type": ["Organization", "ProfessionalService"],
+        "@id": `${siteUrl()}/#organization`,
+        name: general.legalName,
+        url: siteUrl(),
+        logo: {
+          "@type": "ImageObject",
+          url: siteUrl("/brand/hs-social.svg"),
+        },
+        email: general.email,
+        telephone: general.phoneDisplay,
+        foundingDate: general.foundedYear,
+        founder: {
+          "@type": "Person",
+          name: "Hammad Saif",
+          jobTitle: "CEO & Software Developer",
+        },
+        description: general.description,
+        areaServed: [
+          { "@type": "Country", name: "Australia" },
+          { "@type": "Country", name: "United Kingdom" },
+          { "@type": "Country", name: "Germany" },
+          { "@type": "Country", name: "Netherlands" },
+          { "@type": "Place", name: "Europe" },
+          { "@type": "Place", name: "Worldwide" },
+        ],
+        knowsAbout: [
+          "Web Development",
+          "Custom Web Applications",
+          "WordPress Development",
+          "Shopify Development",
+          "Webflow Development",
+          "Technical SEO",
+          "Local SEO",
+          "GoHighLevel Development",
+          "Workflow Automation",
+          "n8n Automation",
+          "API Integrations",
+        ],
+        contactPoint: {
+          "@type": "ContactPoint",
+          contactType: "sales",
+          email: general.email,
+          availableLanguage: ["English"],
+        },
+        sameAs: Object.values(general.social).filter(Boolean),
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${siteUrl()}/#website`,
+        url: siteUrl(),
+        name: general.legalName,
+        publisher: { "@id": `${siteUrl()}/#organization` },
+        inLanguage: "en",
+      },
+    ],
   };
 
   return (
