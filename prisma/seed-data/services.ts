@@ -183,6 +183,61 @@ export const SERVICE_CATALOGUE: SeedServiceCategory[] = [
     ],
   },
   {
+    name: "AI & Intelligent Automation",
+    description: "Production-grade AI agents, chatbots, voice assistants and LLM integrations built for measurable ROI.",
+    services: [
+      {
+        name: "AI Chatbots & Custom Agents",
+        icon: "cpu",
+        featured: true,
+        summary: "24/7 website, WhatsApp and CRM AI assistants trained on your business knowledge to qualify leads and book appointments.",
+        features: ["Custom knowledge-base (RAG) training", "Website, WhatsApp & CRM deployment", "Lead qualification & booking handoff", "Guardrails & human escalation"],
+        body: [
+          "Modern AI assistants go far beyond scripted FAQ widgets. We engineer custom AI agents grounded in your actual services, pricing rules and documentation so prospects receive accurate, helpful answers instantly.",
+          "Every chatbot integrates directly with your CRM, calendar or inquiry pipeline — capturing qualified leads, scheduling calls, and escalating complex questions to your team with full conversation context.",
+        ],
+      },
+      {
+        name: "AI Workflow Automation",
+        icon: "workflow",
+        featured: true,
+        summary: "LLM-powered operational workflows using n8n, OpenAI, Gemini and Claude to automate triage, reporting and data processing.",
+        features: ["Document & email extraction", "Automated support & lead triage", "n8n, Make & custom orchestration", "Human-in-the-loop approvals"],
+        body: [
+          "Combine deterministic workflow automation with modern language models to eliminate hours of repetitive knowledge work — from summarising client briefs and routing support tickets to enriching CRM records automatically.",
+          "We design resilient pipelines with validation, error alerts, and predictable token budgets so automations run reliably at scale.",
+        ],
+      },
+      {
+        name: "AI Integrations & LLM Engineering",
+        icon: "plug",
+        summary: "Embed OpenAI, Gemini, Anthropic and semantic vector search directly into your existing web applications and SaaS products.",
+        features: ["OpenAI, Claude & Gemini APIs", "RAG & vector search pipelines", "Structured JSON tool calling", "Latency & cost optimisation"],
+        body: [
+          "We integrate production AI capabilities directly into custom web apps, portals and internal tools — with streaming interfaces, strict schema validation, rate limiting and evaluation harnesses.",
+        ],
+      },
+      {
+        name: "AI Voice Agents & Call Automation",
+        icon: "mobile",
+        summary: "Natural conversational AI voice assistants for inbound call handling, lead qualification and appointment scheduling.",
+        features: ["Inbound & outbound call flows", "CRM & GoHighLevel sync", "Real-time calendar booking", "Call transcripts & summaries"],
+        body: [
+          "Never miss an after-hours inquiry. We build responsive AI voice agents that answer common questions, qualify prospects, book appointments and log structured transcripts directly into your CRM.",
+        ],
+      },
+      {
+        name: "AI Strategy & Implementation Consulting",
+        icon: "rocket",
+        summary: "Practical AI readiness audits, use-case prioritisation and phased roadmaps tailored to your operations.",
+        features: ["Workflow & ROI audit", "Tool & model selection", "Privacy & compliance guidance", "Phased delivery roadmap"],
+        body: [
+          "Not every problem needs an LLM. We audit your existing workflows, identify where AI delivers genuine time or revenue gains, and map out a realistic, privacy-conscious implementation plan.",
+        ],
+      },
+    ],
+  },
+  {
     name: "Automation & CRM",
     description: "Remove repetitive work and keep every lead moving.",
     services: [
@@ -302,12 +357,12 @@ export const TECHNOLOGY_CATALOGUE: Array<{ name: string; description: string; it
   },
   {
     name: "Automation",
-    description: "Workflow platforms that remove repetitive work.",
+    description: "Workflow and AI platforms that remove repetitive work.",
     items: [
       { name: "GoHighLevel (GHL)", description: "Funnels, pipelines and workflows" },
-      { name: "n8n", description: "Complex, self-hostable workflows" },
-      { name: "Zapier", description: "Fast SaaS-to-SaaS automation" },
-      { name: "Make.com", description: "Visual, advanced scenarios" },
+      { name: "n8n", description: "Complex, self-hostable AI & API workflows" },
+      { name: "Zapier & Make.com", description: "Fast SaaS-to-SaaS and branching automation" },
+      { name: "AI Agents & Chatbots", description: "OpenAI, Gemini & Claude assistants with RAG" },
     ],
   },
   {

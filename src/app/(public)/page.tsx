@@ -31,7 +31,7 @@ export default async function HomePage() {
               "radial-gradient(60% 50% at 72% 45%, rgba(21,28,38,0.75) 0%, rgba(9,11,16,0) 70%), radial-gradient(35% 35% at 15% 20%, rgba(198,168,117,0.08) 0%, transparent 70%)",
           }}
         />
-        <div className="relative mx-auto max-w-7xl px-5 sm:px-8 py-16 sm:py-24 lg:py-28 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="relative mx-auto max-w-7xl px-5 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-22 lg:pt-16 lg:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-6">
             <p className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-gold">
               <span className="h-px w-6 bg-gold/60" />

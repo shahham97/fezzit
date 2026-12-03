@@ -380,13 +380,13 @@ export default function ObsidianCoreCanvas({ hint }: { hint: string }) {
         onPointerMove={handlePointerMove}
         role="img"
         aria-label="Interactive 3D obsidian gyroscopic core. Move cursor or drag to rotate, scroll while hovering to spin."
-        className={`relative w-full max-w-[540px] aspect-square select-none ${
+        className={`relative w-full max-w-[580px] aspect-square select-none ${
           dragging ? "cursor-grabbing" : hovered ? "cursor-grab" : "cursor-default"
         }`}
       >
         <Canvas
           dpr={[1, 1.5]}
-          camera={{ position: [0, 0, 7.0], fov: 36 }}
+          camera={{ position: [0, 0, 6.4], fov: 37 }}
           gl={{
             antialias: true,
             alpha: true,
