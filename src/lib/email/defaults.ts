@@ -18,10 +18,7 @@ const shell = (inner: string) => `<!doctype html>
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#11161F;border:1px solid #232B37;border-radius:14px;overflow:hidden;">
 <tr><td style="padding:28px 32px;border-bottom:1px solid #232B37;">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td style="width:28px;height:28px;background:#E8E9EC;border-radius:6px;text-align:center;font-weight:700;color:#090B10;font-size:16px;line-height:28px;">F</td>
-<td style="padding-left:10px;font-size:17px;letter-spacing:.5px;color:#E8E9EC;font-weight:600;">fezzit<span style="color:#C6A875;">.</span></td>
-</tr></table>
+<img src="{{siteUrl}}/brand/hs-logo-dark.svg" alt="{{companyName}}" width="36" height="42" style="display:block;border:0;" />
 </td></tr>
 ${inner}
 <tr><td style="padding:22px 32px;border-top:1px solid #232B37;font-size:12px;line-height:18px;color:#788C9B;">

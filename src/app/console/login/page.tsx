@@ -29,7 +29,7 @@ function LoginForm() {
           required
           autoComplete="username"
           className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold"
-          placeholder="admin@fezzit.com"
+          placeholder="admin@hammadsaif.tech"
         />
       </div>
       <div>
@@ -68,9 +68,9 @@ export default function AdminLoginPage() {
   return (
     <main className="min-h-screen flex items-center justify-center px-5 bg-obsidian text-silver">
       <div className="w-full max-w-md rounded-2xl glass-panel p-8 space-y-6">
-        <div className="space-y-3">
+        <div className="space-y-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/fezzit-logo-dark.svg" alt="Fezzit" className="h-7 w-auto" />
+          <img src="/brand/hs-logo-dark.svg" alt="hammadsaif.tech" className="h-11 w-auto" />
           <div>
             <p className="text-xs uppercase tracking-[0.22em] text-gold">Administration</p>
             <h1 className="mt-1 font-display text-2xl font-semibold text-silver">Sign in</h1>

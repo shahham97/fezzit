@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Our Projects",
-  description: "Explore live websites and digital platforms delivered by Fezzit Technologies.",
+  description: "Explore live websites and digital platforms delivered by hammadsaif.tech.",
   alternates: { canonical: siteUrl("/projects") },
 };
 
@@ -34,7 +34,7 @@ export default async function ProjectsPage() {
           <div className="rounded-2xl glass-panel p-12 text-center space-y-3">
             <p className="font-display text-xl text-silver">Portfolio showcase updating</p>
             <p className="text-sm text-steel max-w-md mx-auto">
-              Published client projects added through the Fezzit administration portal will appear here automatically.
+              Published client projects added through the administration portal will appear here automatically.
             </p>
           </div>
         ) : (

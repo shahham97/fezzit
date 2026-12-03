@@ -42,7 +42,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     headline: post.title,
     description: post.excerpt || post.metaDescription || undefined,
     author: { "@type": "Person", name: post.authorName },
-    publisher: { "@type": "Organization", name: "Fezzit Technologies", url: siteUrl() },
+    publisher: { "@type": "Organization", name: "hammadsaif.tech", url: siteUrl() },
     datePublished: new Date(post.publishedAt ?? post.createdAt).toISOString(),
     dateModified: new Date(post.updatedAt).toISOString(),
     mainEntityOfPage: siteUrl(`/blog/${post.slug}`),

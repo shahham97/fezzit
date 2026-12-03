@@ -133,7 +133,7 @@ export default function EmailClient({
             <input
               value={cfg.fromEmail}
               onChange={(e) => setCfg({ ...cfg, fromEmail: e.target.value })}
-              placeholder="hello@fezzit.com"
+              placeholder="hello@hammadsaif.tech"
               className="w-full rounded-lg bg-obsidian border border-white/12 px-3 py-2 text-silver"
             />
           </div>

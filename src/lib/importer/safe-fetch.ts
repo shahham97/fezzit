@@ -106,7 +106,7 @@ export type SafeResponse = {
   body: Buffer;
 };
 
-const USER_AGENT = "Mozilla/5.0 (compatible; FezzitProjectImporter/1.0; +https://www.fezzit.com)";
+const USER_AGENT = "Mozilla/5.0 (compatible; HammadSaifTechImporter/1.0; +https://hammadsaif.tech)";
 
 function requestOnce(url: URL, opts: { timeoutMs: number; maxBytes: number; accept: string }) {
   return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {

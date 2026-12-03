@@ -51,7 +51,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     "@type": "Service",
     name: service.name,
     description: service.summary,
-    provider: { "@type": "Organization", name: "Fezzit Technologies", url: siteUrl() },
+    provider: { "@type": "Organization", name: "hammadsaif.tech", url: siteUrl() },
     areaServed: ["Australia", "Europe"],
     url: siteUrl(`/services/${service.slug}`),
   };

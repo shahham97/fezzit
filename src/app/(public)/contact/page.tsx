@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Start a project with Fezzit Technologies. Serving clients across Australia, Europe and worldwide.",
+  description: "Start a project with hammadsaif.tech. Serving clients across Australia, Europe and worldwide.",
   alternates: { canonical: siteUrl("/contact") },
 };
 

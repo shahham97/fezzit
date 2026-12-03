@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Client Reviews",
-  description: "Permissioned feedback from businesses partnering with Fezzit Technologies.",
+  description: "Permissioned feedback from businesses partnering with hammadsaif.tech.",
   alternates: { canonical: siteUrl("/reviews") },
 };
 
@@ -35,7 +35,7 @@ export default async function ReviewsPage() {
           <div className="rounded-2xl glass-panel p-12 text-center space-y-2">
             <p className="font-display text-xl text-silver">Verified client testimonials coming soon</p>
             <p className="text-sm text-steel max-w-md mx-auto">
-              Approved client reviews published in the Fezzit administration portal will appear here automatically.
+              Approved client reviews published in the administration portal will appear here automatically.
             </p>
           </div>
         ) : (

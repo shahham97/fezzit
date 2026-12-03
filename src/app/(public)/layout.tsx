@@ -21,7 +21,7 @@ export default async function PublicLayout({ children }: { children: React.React
     "@type": "Organization",
     name: general.legalName,
     url: siteUrl(),
-    logo: siteUrl("/brand/fezzit-social.svg"),
+    logo: siteUrl("/brand/hs-social.svg"),
     email: general.email,
     foundingDate: general.foundedYear,
     description: general.description,
