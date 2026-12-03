@@ -37,9 +37,9 @@ export default function AdminShell({
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 h-16 flex items-center justify-between border-b border-white/[0.08]">
-        <Link href="/" className="flex items-center" aria-label="hammadsaif.tech">
+        <Link href="/" className="flex items-center" aria-label="Hammad Saif Corp.">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/hs-logo-dark.svg" alt="hammadsaif.tech" className="h-8 w-auto" />
+          <img src="/brand/hs-logo-dark.svg" alt="Hammad Saif Corp." className="h-8 w-auto" />
         </Link>
       </div>
 
@@ -117,7 +117,7 @@ export default function AdminShell({
           >
             Menu
           </button>
-          <span className="text-xs font-medium text-gold uppercase tracking-widest">hammadsaif.tech</span>
+          <span className="text-xs font-medium text-gold uppercase tracking-widest">Hammad Saif Corp.</span>
         </header>
         <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>

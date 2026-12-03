@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "About Us",
   description:
-    "Founded in early 2025, hammadsaif.tech builds software, websites, SEO and automation for businesses in Australia and Europe.",
+    "Founded in early 2025, Hammad Saif Corp. builds software, websites, SEO and automation for businesses in Australia and Europe.",
   alternates: { canonical: siteUrl("/about") },
 };
 

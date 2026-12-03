@@ -100,13 +100,13 @@ export type Settings<K extends SettingsKey> = z.infer<(typeof settingsSchemas)[K
 
 export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
   general: {
-    companyName: "hammadsaif.tech",
-    legalName: "hammadsaif.tech",
+    companyName: "Hammad Saif Corp.",
+    legalName: "Hammad Saif Corp.",
     tagline: "Engineered for Momentum.",
     description:
-      "hammadsaif.tech designs, develops and automates digital products for ambitious businesses across Australia and Europe.",
+      "Hammad Saif Corp. designs, develops and automates digital products for ambitious businesses across Australia and Europe.",
     email: "developerforhirre@gmail.com",
-    emailSubject: "Project inquiry — hammadsaif.tech",
+    emailSubject: "Project inquiry — Hammad Saif Corp.",
     whatsappNumber: "923334124394",
     phoneDisplay: "+92 333 412 4394",
     foundedYear: "2025",
@@ -114,7 +114,7 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
     social: { linkedin: "", x: "", instagram: "", facebook: "", github: "" },
   },
   home: {
-    heroEyebrow: "hammadsaif.tech — Digital engineering studio",
+    heroEyebrow: "Hammad Saif Corp. — Digital engineering studio",
     heroHeadline: "Engineering Digital Experiences That",
     heroHighlight: "Move Businesses Forward.",
     heroSubheadline:
@@ -149,9 +149,9 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
   about: {
     heading: "A young studio with an engineering mindset.",
     intro:
-      "hammadsaif.tech was founded in early 2025 to help businesses build digital products that are fast, dependable and genuinely useful.",
+      "Hammad Saif Corp. was founded in early 2025 to help businesses build digital products that are fast, dependable and genuinely useful.",
     story:
-      "We started hammadsaif.tech with a simple conviction: most businesses don't need more software — they need better-built software. Websites that load instantly and rank. Automations that quietly remove hours of manual work. Applications that are designed around how a team actually operates.\n\nWe work remotely with an international focus, primarily serving businesses in Australia and Europe. Our work spans software and web development, digital transformation, search engine optimisation and business process automation.",
+      "We started Hammad Saif Corp. with a simple conviction: most businesses don't need more software — they need better-built software. Websites that load instantly and rank. Automations that quietly remove hours of manual work. Applications that are designed around how a team actually operates.\n\nWe work remotely with an international focus, primarily serving businesses in Australia and Europe. Our work spans software and web development, digital transformation, search engine optimisation and business process automation.",
     mission:
       "To give ambitious businesses engineering quality usually reserved for much larger organisations — with clear communication and honest timelines.",
     markets:
@@ -166,7 +166,7 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
     founderRole: "CEO & Software Developer",
     founderEducation: "PUCIT, Lahore",
     founderBio:
-      "Hammad leads engineering and client delivery at hammadsaif.tech. He works hands-on across full-stack development, automation and technical SEO, and keeps every project grounded in clean architecture and clear communication.",
+      "Hammad leads engineering and client delivery at Hammad Saif Corp. He works hands-on across full-stack development, automation and technical SEO, and keeps every project grounded in clean architecture and clear communication.",
   },
   cta: {
     heading: "Have a Project in Mind?",
@@ -175,10 +175,10 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
     secondary: { label: "Book Your SEO Availability Now", href: "/contact?service=search-engine-optimization#inquiry" },
   },
   seo: {
-    defaultTitle: "hammadsaif.tech — Web Development, SEO & Automation",
-    titleTemplate: "%s | hammadsaif.tech",
+    defaultTitle: "Hammad Saif Corp. — Web Development, SEO & Automation",
+    titleTemplate: "%s | Hammad Saif Corp.",
     defaultDescription:
-      "hammadsaif.tech designs and engineers high-performance websites, custom web applications, SEO and business automation for companies in Australia and Europe.",
+      "Hammad Saif Corp. designs and engineers high-performance websites, custom web applications, SEO and business automation for companies in Australia and Europe.",
     ogImage: "",
     twitterHandle: "",
     allowIndexing: true,
@@ -190,7 +190,7 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
       "Thank you — your inquiry has been received. A confirmation is on its way to your inbox, and we'll respond within one business day.",
   },
   email: {
-    fromName: "hammadsaif.tech",
+    fromName: "Hammad Saif Corp.",
     fromEmail: "",
     adminRecipient: "",
     replyTo: "",

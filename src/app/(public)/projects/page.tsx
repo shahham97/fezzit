@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Our Projects",
-  description: "Explore live websites and digital platforms delivered by hammadsaif.tech.",
+  description: "Explore live websites and digital platforms delivered by Hammad Saif Corp.",
   alternates: { canonical: siteUrl("/projects") },
 };
 
