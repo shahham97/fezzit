@@ -1,0 +1,612 @@
+// Fezzit Technologies — database schema (MySQL / TiDB Cloud compatible)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum AdminRole {
+  OWNER
+  EDITOR
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+}
+
+enum PricingType {
+  QUOTE
+  STARTING
+  FIXED
+  RANGE
+}
+
+enum ImportStatus {
+  PENDING
+  SUCCESS
+  PARTIAL
+  FAILED
+  MANUAL
+}
+
+enum AssetKind {
+  LOGO
+  FAVICON
+  OG_IMAGE
+}
+
+enum FieldType {
+  TEXT
+  EMAIL
+  PHONE
+  TEXTAREA
+  SELECT
+  SERVICE_SELECT
+  BUDGET_SELECT
+}
+
+enum SubmissionStatus {
+  NEW
+  REVIEWED
+  SPAM
+  ARCHIVED
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL_SENT
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum LeadActivityType {
+  CREATED
+  STATUS_CHANGED
+  NOTE_ADDED
+  FOLLOW_UP_SET
+  UPDATED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum DeviceType {
+  DESKTOP
+  MOBILE
+  TABLET
+  BOT
+  UNKNOWN
+}
+
+// ───────────────────────────── Admin & security ─────────────────────────────
+
+model AdminUser {
+  id           String         @id @default(cuid())
+  email        String         @unique @db.VarChar(191)
+  name         String         @db.VarChar(120)
+  passwordHash String         @db.VarChar(255)
+  role         AdminRole      @default(OWNER)
+  isActive     Boolean        @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  sessions     AdminSession[]
+  leadNotes    LeadNote[]
+}
+
+model AdminSession {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique @db.VarChar(128)
+  userId     String
+  user       AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  ipHash     String?   @db.VarChar(128)
+  userAgent  String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Generic sliding-window rate limit store (serverless-safe, no in-memory state)
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  bucket    String   @db.VarChar(64)
+  key       String   @db.VarChar(191)
+  success   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([bucket, key, createdAt])
+  @@index([createdAt])
+}
+
+// ───────────────────────────── Media ─────────────────────────────
+
+/// Binary assets stored in the database (no filesystem on Vercel). Max ~2MB per asset.
+model MediaAsset {
+  id            String         @id @default(cuid())
+  filename      String         @db.VarChar(191)
+  mimeType      String         @db.VarChar(64)
+  size          Int
+  width         Int?
+  height        Int?
+  sha256        String         @db.VarChar(64)
+  alt           String?        @db.VarChar(255)
+  data          Bytes          @db.LongBlob
+  createdAt     DateTime       @default(now())
+  projectAssets ProjectAsset[]
+
+  @@index([sha256])
+  @@index([createdAt])
+}
+
+// ───────────────────────────── Services ─────────────────────────────
+
+model ServiceCategory {
+  id          String    @id @default(cuid())
+  name        String    @db.VarChar(120)
+  slug        String    @unique @db.VarChar(140)
+  description String?   @db.Text
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  services    Service[]
+}
+
+model Service {
+  id               String           @id @default(cuid())
+  name             String           @db.VarChar(160)
+  slug             String           @unique @db.VarChar(180)
+  summary          String           @db.Text
+  content          String           @db.LongText
+  icon             String           @default("code") @db.VarChar(64)
+  coverImage       String?          @db.VarChar(512)
+  features         Json
+  pricingType      PricingType      @default(QUOTE)
+  priceFrom        Decimal?         @db.Decimal(12, 2)
+  priceTo          Decimal?         @db.Decimal(12, 2)
+  currency         String           @default("USD") @db.VarChar(3)
+  pricingNote      String?          @db.VarChar(255)
+  showPricing      Boolean          @default(false)
+  seoTitle         String?          @db.VarChar(180)
+  metaDescription  String?          @db.VarChar(320)
+  status           PublishStatus    @default(DRAFT)
+  order            Int              @default(0)
+  isFeatured       Boolean          @default(false)
+  ctaLabel         String?          @db.VarChar(80)
+  ctaHref          String?          @db.VarChar(255)
+  showInquiryForm  Boolean          @default(true)
+  categoryId       String?
+  category         ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  deletedAt        DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  submissions      FormSubmission[]
+  leads            Lead[]
+
+  @@index([status, deletedAt, order])
+  @@index([categoryId])
+}
+
+// ───────────────────────────── Technologies ─────────────────────────────
+
+model TechnologyCategory {
+  id           String       @id @default(cuid())
+  name         String       @db.VarChar(120)
+  slug         String       @unique @db.VarChar(140)
+  description  String?      @db.VarChar(320)
+  order        Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  technologies Technology[]
+}
+
+model Technology {
+  id          String             @id @default(cuid())
+  name        String             @db.VarChar(120)
+  icon        String?            @db.VarChar(512)
+  description String?            @db.VarChar(320)
+  url         String?            @db.VarChar(512)
+  isVisible   Boolean            @default(true)
+  order       Int                @default(0)
+  categoryId  String
+  category    TechnologyCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([categoryId, order])
+}
+
+// ───────────────────────────── Projects ─────────────────────────────
+
+model Project {
+  id              String         @id @default(cuid())
+  url             String         @db.VarChar(512)
+  host            String         @db.VarChar(255)
+  title           String         @db.VarChar(200)
+  description     String?        @db.Text
+  logoUrl         String?        @db.VarChar(1024)
+  faviconUrl      String?        @db.VarChar(1024)
+  ogImageUrl      String?        @db.VarChar(1024)
+  themePrimary    String         @default("#C6A875") @db.VarChar(9)
+  themeSecondary  String         @default("#788C9B") @db.VarChar(9)
+  themeBackground String         @default("#151C26") @db.VarChar(9)
+  themeForeground String         @default("#E8E9EC") @db.VarChar(9)
+  metadata        Json?
+  importStatus    ImportStatus   @default(PENDING)
+  importError     String?        @db.VarChar(500)
+  lastFetchedAt   DateTime?
+  isFeatured      Boolean        @default(false)
+  status          PublishStatus  @default(DRAFT)
+  order           Int            @default(0)
+  deletedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  assets          ProjectAsset[]
+
+  @@index([status, deletedAt, order])
+  @@index([host])
+}
+
+model ProjectAsset {
+  id        String      @id @default(cuid())
+  projectId String
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind      AssetKind
+  sourceUrl String?     @db.VarChar(1024)
+  mediaId   String?
+  media     MediaAsset? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  createdAt DateTime    @default(now())
+
+  @@unique([projectId, kind])
+  @@index([mediaId])
+}
+
+// ───────────────────────────── Forms, submissions, leads ─────────────────────────────
+
+model FormDefinition {
+  id               String           @id @default(cuid())
+  key              String           @unique @db.VarChar(64)
+  name             String           @db.VarChar(120)
+  description      String?          @db.VarChar(320)
+  isActive         Boolean          @default(true)
+  successMessage   String           @db.Text
+  notifyAdmin      Boolean          @default(true)
+  sendConfirmation Boolean          @default(true)
+  createLead       Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  fields           FormField[]
+  submissions      FormSubmission[]
+}
+
+model FormField {
+  id          String         @id @default(cuid())
+  formId      String
+  form        FormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
+  name        String         @db.VarChar(64)
+  label       String         @db.VarChar(120)
+  type        FieldType
+  required    Boolean        @default(false)
+  placeholder String?        @db.VarChar(160)
+  helpText    String?        @db.VarChar(255)
+  options     Json?
+  order       Int            @default(0)
+
+  @@unique([formId, name])
+}
+
+/// One row per form submission. The core inquiry fields are columns (indexed, filterable);
+/// any additional custom-form fields are kept in `data`.
+model FormSubmission {
+  id             String           @id @default(cuid())
+  formId         String
+  form           FormDefinition   @relation(fields: [formId], references: [id], onDelete: Restrict)
+  idempotencyKey String           @unique @db.VarChar(64)
+  fullName       String           @db.VarChar(160)
+  email          String           @db.VarChar(191)
+  phone          String?          @db.VarChar(40)
+  serviceId      String?
+  service        Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serviceName    String?          @db.VarChar(160)
+  budget         String?          @db.VarChar(80)
+  message        String?          @db.Text
+  data           Json?
+  status         SubmissionStatus @default(NEW)
+  sourcePage     String?          @db.VarChar(512)
+  referrer       String?          @db.VarChar(512)
+  utmSource      String?          @db.VarChar(120)
+  utmMedium      String?          @db.VarChar(120)
+  utmCampaign    String?          @db.VarChar(160)
+  utmTerm        String?          @db.VarChar(160)
+  utmContent     String?          @db.VarChar(160)
+  ipHash         String?          @db.VarChar(128)
+  userAgent      String?          @db.VarChar(255)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  lead           Lead?
+  emailLogs      EmailLog[]
+
+  @@index([formId, createdAt])
+  @@index([email])
+  @@index([serviceId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Lead {
+  id           String         @id @default(cuid())
+  submissionId String?        @unique
+  submission   FormSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  fullName     String         @db.VarChar(160)
+  email        String         @db.VarChar(191)
+  phone        String?        @db.VarChar(40)
+  company      String?        @db.VarChar(160)
+  serviceId    String?
+  service      Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  budget       String?        @db.VarChar(80)
+  status       LeadStatus     @default(NEW)
+  followUpAt   DateTime?
+  source       String?        @db.VarChar(255)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  notes        LeadNote[]
+  activities   LeadActivity[]
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([followUpAt])
+  @@index([createdAt])
+}
+
+model LeadNote {
+  id        String     @id @default(cuid())
+  leadId    String
+  lead      Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    AdminUser? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String     @db.Text
+  createdAt DateTime   @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+model LeadActivity {
+  id         String           @id @default(cuid())
+  leadId     String
+  lead       Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type       LeadActivityType
+  fromStatus LeadStatus?
+  toStatus   LeadStatus?
+  message    String?          @db.VarChar(500)
+  actorName  String?          @db.VarChar(120)
+  createdAt  DateTime         @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+// ───────────────────────────── Blog ─────────────────────────────
+
+model BlogCategory {
+  id          String     @id @default(cuid())
+  name        String     @db.VarChar(120)
+  slug        String     @unique @db.VarChar(140)
+  description String?    @db.VarChar(320)
+  createdAt   DateTime   @default(now())
+  posts       BlogPost[]
+}
+
+model BlogTag {
+  id    String     @id @default(cuid())
+  name  String     @db.VarChar(80)
+  slug  String     @unique @db.VarChar(100)
+  posts BlogPost[]
+}
+
+model BlogPost {
+  id               String        @id @default(cuid())
+  title            String        @db.VarChar(200)
+  slug             String        @unique @db.VarChar(220)
+  excerpt          String?       @db.Text
+  content          String        @db.LongText
+  featuredImage    String?       @db.VarChar(1024)
+  featuredImageAlt String?       @db.VarChar(255)
+  ogImage          String?       @db.VarChar(1024)
+  authorName       String        @db.VarChar(120)
+  status           PostStatus    @default(DRAFT)
+  publishedAt      DateTime?
+  canonicalUrl     String?       @db.VarChar(512)
+  metaTitle        String?       @db.VarChar(180)
+  metaDescription  String?       @db.VarChar(320)
+  noindex          Boolean       @default(false)
+  readingMinutes   Int           @default(1)
+  categoryId       String?
+  category         BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags             BlogTag[]
+  deletedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([status, deletedAt, publishedAt])
+  @@index([categoryId])
+}
+
+// ───────────────────────────── Reviews ─────────────────────────────
+
+model Review {
+  id                  String       @id @default(cuid())
+  clientName          String       @db.VarChar(120)
+  initials            String       @db.VarChar(4)
+  company             String?      @db.VarChar(160)
+  role                String?      @db.VarChar(120)
+  country             String?      @db.VarChar(80)
+  rating              Int          @default(5)
+  body                String       @db.Text
+  status              ReviewStatus @default(PENDING)
+  isPublished         Boolean      @default(false)
+  isFeatured          Boolean      @default(false)
+  isSample            Boolean      @default(false)
+  permissionConfirmed Boolean      @default(false)
+  source              String?      @db.VarChar(160)
+  order               Int          @default(0)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@index([status, isPublished, isSample, order])
+}
+
+// ───────────────────────────── Analytics (first-party, anonymous) ─────────────────────────────
+
+model AnalyticsSession {
+  id           String           @id @db.VarChar(64)
+  visitorId    String           @db.VarChar(64)
+  startedAt    DateTime         @default(now())
+  lastSeenAt   DateTime         @default(now())
+  landingPage  String           @db.VarChar(512)
+  referrer     String?          @db.VarChar(512)
+  referrerHost String?          @db.VarChar(255)
+  device       DeviceType       @default(UNKNOWN)
+  country      String?          @db.VarChar(2)
+  utmSource    String?          @db.VarChar(120)
+  utmMedium    String?          @db.VarChar(120)
+  utmCampaign  String?          @db.VarChar(160)
+  pageViews    Int              @default(0)
+  events       AnalyticsEvent[]
+
+  @@index([startedAt])
+  @@index([visitorId])
+}
+
+model AnalyticsEvent {
+  id        String           @id @default(cuid())
+  sessionId String           @db.VarChar(64)
+  session   AnalyticsSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  type      String           @default("pageview") @db.VarChar(32)
+  name      String?          @db.VarChar(120)
+  path      String           @db.VarChar(512)
+  createdAt DateTime         @default(now())
+
+  @@index([type, createdAt])
+  @@index([sessionId])
+  @@index([path])
+}
+
+// ───────────────────────────── Email ─────────────────────────────
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique @db.VarChar(64)
+  name      String   @db.VarChar(120)
+  subject   String   @db.VarChar(255)
+  html      String   @db.LongText
+  text      String   @db.Text
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+model EmailLog {
+  id            String          @id @default(cuid())
+  templateKey   String          @db.VarChar(64)
+  to            String          @db.VarChar(191)
+  subject       String          @db.VarChar(255)
+  html          String          @db.LongText
+  text          String          @db.Text
+  replyTo       String?         @db.VarChar(191)
+  status        EmailStatus     @default(PENDING)
+  providerId    String?         @db.VarChar(128)
+  error         String?         @db.VarChar(1000)
+  attempts      Int             @default(0)
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  submissionId  String?
+  submission    FormSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([submissionId])
+  @@index([createdAt])
+}
+
+// ───────────────────────────── Site content ─────────────────────────────
+
+model SiteSetting {
+  key       String   @id @db.VarChar(64)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model NavigationItem {
+  id           String   @id @default(cuid())
+  label        String   @db.VarChar(80)
+  href         String   @db.VarChar(255)
+  order        Int      @default(0)
+  isVisible    Boolean  @default(true)
+  openInNewTab Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([order])
+}
+
+model FooterLink {
+  id           String   @id @default(cuid())
+  group        String   @db.VarChar(60)
+  label        String   @db.VarChar(80)
+  href         String   @db.VarChar(255)
+  order        Int      @default(0)
+  isVisible    Boolean  @default(true)
+  openInNewTab Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([group, order])
+}
+
+/// Editable long-form pages (legal pages)
+model Page {
+  id              String   @id @default(cuid())
+  slug            String   @unique @db.VarChar(120)
+  title           String   @db.VarChar(200)
+  content         String   @db.LongText
+  metaTitle       String?  @db.VarChar(180)
+  metaDescription String?  @db.VarChar(320)
+  noindex         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Redirect {
+  id          String   @id @default(cuid())
+  source      String   @unique @db.VarChar(255)
+  destination String   @db.VarChar(512)
+  permanent   Boolean  @default(true)
+  hits        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
