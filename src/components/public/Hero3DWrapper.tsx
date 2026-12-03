@@ -15,7 +15,7 @@ function StaticFallback({ hint }: { hint: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/hero-object.jpg"
-          alt="Fezzit obsidian geometric core"
+          alt="hammadsaif.tech obsidian geometric core"
           className="w-full h-full object-cover scale-110"
         />
         <div
