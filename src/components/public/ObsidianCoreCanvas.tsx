@@ -5,6 +5,15 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 
+// Suppress R3F's internal THREE.Clock deprecation warning on Three r187+ (our own code uses delta accumulation)
+if (typeof window !== "undefined") {
+  const origWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].includes("THREE.Clock: This module has been deprecated")) return;
+    origWarn.apply(console, args);
+  };
+}
+
 type MotionState = {
   hovering: boolean;
   hoverBlend: number;
@@ -66,6 +75,7 @@ function ObsidianSculpture({
   const midRing = useRef<THREE.Group>(null);
   const innerRing = useRef<THREE.Group>(null);
   const crystalCore = useRef<THREE.Group>(null);
+  const elapsedRef = useRef(0);
 
   // Sculptural, well-proportioned slim rings (max radius ~1.48) so the full assembly
   // always stays well inside the camera frustum with generous margin and zero edge clipping.
@@ -123,8 +133,9 @@ function ObsidianSculpture({
     };
   }, [geometries, materials]);
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.033);
+    elapsedRef.current += dt;
     const m = motion.current;
     const root = rootRef.current;
     if (!root) return;
@@ -175,7 +186,7 @@ function ObsidianSculpture({
     root.quaternion.copy(m.currentQuat);
 
     // Subtle floating breath + serene counter-rotating rings
-    const t = state.clock.elapsedTime;
+    const t = elapsedRef.current;
     root.position.y = Math.sin(t * 0.65) * 0.055;
 
     if (outerRing.current) outerRing.current.rotation.z = t * 0.06;

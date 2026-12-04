@@ -28,6 +28,13 @@ html {
   color: var(--text-silver);
   scroll-behavior: smooth;
   color-scheme: dark;
+  font-size: 17px;
+}
+
+@media (min-width: 640px) {
+  html {
+    font-size: 18px;
+  }
 }
 
 body {
