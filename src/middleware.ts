@@ -19,7 +19,10 @@ export function middleware(req: NextRequest) {
     pathname.startsWith("/media/") ||
     pathname.startsWith("/brand/") ||
     pathname === "/icon.svg" ||
-    pathname === "/apple-icon" ||
+    pathname === "/icon-48.png" ||
+    pathname === "/icon-96.png" ||
+    pathname === "/icon-192.png" ||
+    pathname === "/apple-touch-icon.png" ||
     pathname === "/favicon.ico";
 
   if (admin) {

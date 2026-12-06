@@ -26,8 +26,11 @@ export default async function PublicLayout({ children }: { children: React.React
         url: siteUrl(),
         logo: {
           "@type": "ImageObject",
-          url: siteUrl("/brand/hs-social.svg"),
+          url: siteUrl("/brand/hs-logo-512.png"),
+          width: 512,
+          height: 512,
         },
+        image: siteUrl("/brand/hs-logo-512.png"),
         email: general.email,
         telephone: general.phoneDisplay,
         foundingDate: general.foundedYear,
