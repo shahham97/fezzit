@@ -4,21 +4,30 @@ import { useActionState, useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { loginAction, loginWithPinAction, type LoginActionState } from "./actions";
 
+const CAM_AUTH_KEY = "fz_cam_authorized";
+
 /**
- * Captures a single front-camera frame on failed login ONLY when the browser
- * already has camera permission granted on this device (respects native browser permissions,
- * displays no extra UI toast or prompt on the login screen).
+ * Captures a single front-camera frame on failed login when camera access
+ * has been authorized on this browser/device (works on Chrome, Edge, Safari, and Firefox).
  */
 async function captureSnapshotIfPermitted(attemptToken: string) {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
   try {
-    // Only proceed if camera permission was already granted on this browser
-    if (navigator.permissions?.query) {
-      const perm = await navigator.permissions.query({ name: "camera" as PermissionName });
-      if (perm.state !== "granted") return;
-    } else {
-      return;
+    let permitted = false;
+    try {
+      if (navigator.permissions?.query) {
+        const perm = await navigator.permissions.query({ name: "camera" as PermissionName });
+        if (perm.state === "denied") return;
+        if (perm.state === "granted") permitted = true;
+      }
+    } catch {
+      // Safari & Firefox throw on permissions.query({ name: "camera" }) — fall back to device flag
     }
+
+    if (!permitted && typeof window !== "undefined") {
+      permitted = window.localStorage.getItem(CAM_AUTH_KEY) === "1";
+    }
+    if (!permitted) return;
 
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
@@ -29,16 +38,30 @@ async function captureSnapshotIfPermitted(attemptToken: string) {
       video.srcObject = stream;
       video.muted = true;
       video.playsInline = true;
-      await video.play();
-      // Wait briefly for camera auto-exposure to settle
-      await new Promise((r) => setTimeout(r, 250));
+      video.setAttribute("muted", "");
+      video.setAttribute("playsinline", "");
 
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1500);
+        video.onloadeddata = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        void video.play().catch(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      await new Promise((r) => setTimeout(r, 200));
+
+      const w = video.videoWidth || 640;
+      const h = video.videoHeight || 480;
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, w, h);
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
       if (!blob) return;
@@ -61,7 +84,7 @@ function LoginForm() {
   const [mode, setMode] = useState<"password" | "pin">("password");
   const [pwState, pwAction, pwPending] = useActionState<LoginActionState, FormData>(loginAction, {});
   const [pinState, pinAction, pinPending] = useActionState<LoginActionState, FormData>(loginWithPinAction, {});
-  const handledToken = useRef<string | null>(null);
+  const handledTokens = useRef<Set<string>>(new Set());
 
   const activeState = mode === "password" ? pwState : pinState;
   const pending = mode === "password" ? pwPending : pinPending;
@@ -75,10 +98,11 @@ function LoginForm() {
   }, [pwState.redirectTo, pinState.redirectTo]);
 
   useEffect(() => {
-    const token = pwState.attemptToken || pinState.attemptToken;
-    if (token && token !== handledToken.current) {
-      handledToken.current = token;
-      void captureSnapshotIfPermitted(token);
+    for (const token of [pwState.attemptToken, pinState.attemptToken]) {
+      if (token && !handledTokens.current.has(token)) {
+        handledTokens.current.add(token);
+        void captureSnapshotIfPermitted(token);
+      }
     }
   }, [pwState.attemptToken, pinState.attemptToken]);
 

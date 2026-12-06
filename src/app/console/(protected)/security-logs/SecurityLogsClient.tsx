@@ -25,14 +25,19 @@ export default function SecurityLogsClient({ attempts }: { attempts: AttemptItem
   const [pending, start] = useTransition();
 
   useEffect(() => {
+    const saved = typeof window !== "undefined" && window.localStorage.getItem("fz_cam_authorized") === "1";
+    if (saved) setCamStatus("granted");
     if (typeof navigator !== "undefined" && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: "camera" as PermissionName })
         .then((p) => {
           setCamStatus(p.state as "granted" | "prompt" | "denied");
+          if (p.state === "granted") window.localStorage.setItem("fz_cam_authorized", "1");
           p.onchange = () => setCamStatus(p.state as "granted" | "prompt" | "denied");
         })
-        .catch(() => setCamStatus("unknown"));
+        .catch(() => {
+          if (!saved) setCamStatus("prompt");
+        });
     }
   }, []);
 
@@ -40,8 +45,10 @@ export default function SecurityLogsClient({ attempts }: { attempts: AttemptItem
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
       stream.getTracks().forEach((t) => t.stop());
+      window.localStorage.setItem("fz_cam_authorized", "1");
       setCamStatus("granted");
     } catch {
+      window.localStorage.removeItem("fz_cam_authorized");
       setCamStatus("denied");
     }
   }
