@@ -18,6 +18,7 @@ export function middleware(req: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/media/") ||
     pathname.startsWith("/brand/") ||
+    pathname.startsWith("/models/") ||
     pathname === "/icon.svg" ||
     pathname === "/icon-48.png" ||
     pathname === "/icon-96.png" ||

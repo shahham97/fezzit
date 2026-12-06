@@ -1,7 +1,16 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { changePassword, login, loginWithPin, logout, requireAdmin, setAdminPin } from "@/lib/auth";
+import {
+  changePassword,
+  disableAdminFace,
+  enrollAdminFace,
+  login,
+  loginWithPin,
+  logout,
+  requireAdmin,
+  setAdminPin,
+} from "@/lib/auth";
 
 export type LoginActionState = {
   error?: string;
@@ -11,13 +20,20 @@ export type LoginActionState = {
   attemptToken?: string;
 };
 
+function extractFacePayload(formData: FormData) {
+  const faceDescriptor = String(formData.get("faceDescriptor") ?? "") || null;
+  const rawSnap = formData.get("snapshot");
+  const snapshotFile = rawSnap instanceof File && rawSnap.size > 0 ? rawSnap : null;
+  return { faceDescriptor, snapshotFile };
+}
+
 export async function loginAction(_prev: LoginActionState, formData: FormData): Promise<LoginActionState> {
   const email = String(formData.get("email") ?? "");
   const password = String(formData.get("password") ?? "");
   const next = String(formData.get("next") ?? "/");
   if (!email || !password) return { error: "Please enter both email and password." };
 
-  const res = await login(email, password);
+  const res = await login(email, password, extractFacePayload(formData));
   if (!res.ok) {
     return {
       error: res.error,
@@ -36,7 +52,7 @@ export async function loginWithPinAction(_prev: LoginActionState, formData: Form
   const next = String(formData.get("next") ?? "/");
   if (!pin) return { error: "Please enter your PIN." };
 
-  const res = await loginWithPin(pin);
+  const res = await loginWithPin(pin, extractFacePayload(formData));
   if (!res.ok) {
     return {
       error: res.error,
@@ -79,6 +95,27 @@ export async function setPinAction(
   const confirm = String(formData.get("confirmPin") ?? "");
   if (pin !== confirm) return { error: "PIN entries do not match." };
   const res = await setAdminPin(admin.id, current, pin);
+  if (!res.ok) return { error: res.error };
+  return { ok: true };
+}
+
+export async function enrollFaceAction(formData: FormData): Promise<{ ok?: boolean; error?: string }> {
+  const admin = await requireAdmin();
+  const descriptors = String(formData.get("descriptors") ?? "");
+  const rawPhoto = formData.get("referencePhoto");
+  const photo = rawPhoto instanceof File && rawPhoto.size > 0 ? rawPhoto : null;
+  const res = await enrollAdminFace(admin.id, descriptors, photo);
+  if (!res.ok) return { error: res.error };
+  return { ok: true };
+}
+
+export async function disableFaceAction(
+  _prev: { error?: string; ok?: boolean },
+  formData: FormData,
+): Promise<{ error?: string; ok?: boolean }> {
+  const admin = await requireAdmin();
+  const current = String(formData.get("currentPassword") ?? "");
+  const res = await disableAdminFace(admin.id, current);
   if (!res.ok) return { error: res.error };
   return { ok: true };
 }

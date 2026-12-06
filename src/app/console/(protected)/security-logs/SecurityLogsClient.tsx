@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateTime } from "@/lib/utils";
 import { clearFailedAttemptsAction, deleteLoginAttemptAction } from "./actions";
@@ -20,38 +20,8 @@ type AttemptItem = {
 
 export default function SecurityLogsClient({ attempts }: { attempts: AttemptItem[] }) {
   const router = useRouter();
-  const [camStatus, setCamStatus] = useState<"unknown" | "granted" | "prompt" | "denied">("unknown");
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [pending, start] = useTransition();
-
-  useEffect(() => {
-    const saved = typeof window !== "undefined" && window.localStorage.getItem("fz_cam_authorized") === "1";
-    if (saved) setCamStatus("granted");
-    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
-      navigator.permissions
-        .query({ name: "camera" as PermissionName })
-        .then((p) => {
-          setCamStatus(p.state as "granted" | "prompt" | "denied");
-          if (p.state === "granted") window.localStorage.setItem("fz_cam_authorized", "1");
-          p.onchange = () => setCamStatus(p.state as "granted" | "prompt" | "denied");
-        })
-        .catch(() => {
-          if (!saved) setCamStatus("prompt");
-        });
-    }
-  }, []);
-
-  async function authorizeCamera() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
-      stream.getTracks().forEach((t) => t.stop());
-      window.localStorage.setItem("fz_cam_authorized", "1");
-      setCamStatus("granted");
-    } catch {
-      window.localStorage.removeItem("fz_cam_authorized");
-      setCamStatus("denied");
-    }
-  }
 
   const failed = attempts.filter((a) => !a.success);
   const withPhotos = failed.filter((a) => Boolean(a.snapshotUrl));
@@ -85,40 +55,22 @@ export default function SecurityLogsClient({ attempts }: { attempts: AttemptItem
         )}
       </div>
 
-      {/* Camera Authorization Card */}
+      {/* Mandatory Face Verification Info Card */}
       <div className="rounded-2xl glass-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-gold/25">
         <div className="space-y-1 text-xs">
           <p className="font-semibold text-sm text-silver">
-            Device Front-Camera Capture:{" "}
-            <span
-              className={
-                camStatus === "granted"
-                  ? "text-emerald-400"
-                  : camStatus === "denied"
-                    ? "text-red-400"
-                    : "text-gold"
-              }
-            >
-              {camStatus === "granted"
-                ? "Authorized on this browser"
-                : camStatus === "denied"
-                  ? "Blocked in browser settings"
-                  : "Not yet authorized on this browser"}
-            </span>
+            Mandatory Face Verification &amp; Intruder Capture
           </p>
           <p className="text-steel">
-            Browsers require one-time camera permission on a device before snapshots can be captured on failed logins. Authorize once on your admin device to enable automatic capture.
+            When Face Verification is enrolled in Security &amp; PIN, every login on any device requires the front camera to be active — automatically capturing a live photo on every wrong Password, PIN, or non-matching face.
           </p>
         </div>
-        {camStatus !== "granted" && (
-          <button
-            type="button"
-            onClick={authorizeCamera}
-            className="rounded-lg bg-gold px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 cursor-pointer shrink-0"
-          >
-            Authorize This Device Camera
-          </button>
-        )}
+        <a
+          href="/account"
+          className="rounded-lg bg-gold px-4 py-2 text-xs font-semibold text-obsidian hover:opacity-90 shrink-0 text-center"
+        >
+          Manage Face Verification
+        </a>
       </div>
 
       {/* Summary KPIs */}

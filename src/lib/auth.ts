@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import type { AdminUser } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isProd } from "@/lib/env";
+import { matchFaceDescriptor, parseFaceDescriptor, parseStoredDescriptors } from "@/lib/face";
+import { MAX_MEDIA_BYTES, storeMedia } from "@/lib/media";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { clientIpHash, hmac, randomToken, safeEqual, userAgent } from "@/lib/security";
 
@@ -107,30 +109,49 @@ export async function getLockoutState(ipHash: string): Promise<{
   return { locked: false, minutesLeft: 0, failedCount };
 }
 
+async function saveOptionalSnapshot(snapshotFile: File | null | undefined, label: string): Promise<string | null> {
+  if (!snapshotFile || snapshotFile.size === 0 || snapshotFile.size > MAX_MEDIA_BYTES) return null;
+  try {
+    const buf = Buffer.from(await snapshotFile.arrayBuffer());
+    const stored = await storeMedia(buf, `${label}.jpg`, "Failed login attempt snapshot");
+    return stored.id;
+  } catch {
+    return null;
+  }
+}
+
 async function recordFailure(
   ipHash: string,
   method: "PASSWORD" | "PIN",
   emailAttempted: string | null,
   priorFailures: number,
+  snapshotFile?: File | null,
+  customMessage?: string,
 ): Promise<AuthResult> {
   const attemptNumber = priorFailures + 1;
   const remaining = Math.max(0, MAX_FAILED_ATTEMPTS - attemptNumber);
   const lockedUntil = remaining === 0 ? new Date(Date.now() + LOCKOUT_MS) : null;
+
+  const [ua, snapshotMediaId] = await Promise.all([
+    userAgent(),
+    saveOptionalSnapshot(snapshotFile, `login-attempt-${Date.now()}`),
+  ]);
 
   const row = await db.adminLoginAttempt.create({
     data: {
       method,
       emailAttempted,
       ipHash,
-      userAgent: await userAgent(),
+      userAgent: ua,
       success: false,
       attemptNumber,
       lockedUntil,
+      snapshotMediaId,
     },
     select: { id: true },
   });
 
-  const attemptToken = signAttemptToken(row.id);
+  const attemptToken = snapshotMediaId ? undefined : signAttemptToken(row.id);
 
   if (remaining === 0) {
     return {
@@ -143,15 +164,54 @@ async function recordFailure(
   }
 
   const label = remaining === 1 ? "1 attempt remaining" : `${remaining} attempts remaining`;
+  const reason = customMessage ?? `Invalid ${method === "PIN" ? "PIN" : "email or password"}`;
   return {
     ok: false,
-    error: `Invalid ${method === "PIN" ? "PIN" : "email or password"}. ${label} before a 30-minute lockout.`,
+    error: `${reason}. ${label} before a 30-minute lockout.`,
     remainingAttempts: remaining,
     attemptToken,
   };
 }
 
-export async function login(emailRaw: string, password: string): Promise<AuthResult> {
+export type LoginFaceOptions = {
+  faceDescriptor?: string | null;
+  snapshotFile?: File | null;
+};
+
+function verifyUserFace(
+  user: { faceAuthEnabled: boolean; faceDescriptors: unknown },
+  faceDescriptorRaw?: string | null,
+): { ok: true } | { ok: false; reason: string } {
+  if (process.env.DISABLE_FACE_CHECK === "true" || !user.faceAuthEnabled) {
+    return { ok: true };
+  }
+  const enrolled = parseStoredDescriptors(user.faceDescriptors);
+  if (enrolled.length === 0) return { ok: true };
+
+  const live = parseFaceDescriptor(faceDescriptorRaw);
+  if (!live) {
+    return { ok: false, reason: "Live face photo is required to sign in" };
+  }
+  const { matched } = matchFaceDescriptor(live, enrolled);
+  if (!matched) {
+    return { ok: false, reason: "Face verification failed — photo does not match authorized admin" };
+  }
+  return { ok: true };
+}
+
+export async function isFaceAuthRequired(): Promise<boolean> {
+  if (process.env.DISABLE_FACE_CHECK === "true") return false;
+  const count = await db.adminUser.count({
+    where: { isActive: true, faceAuthEnabled: true },
+  });
+  return count > 0;
+}
+
+export async function login(
+  emailRaw: string,
+  password: string,
+  opts?: LoginFaceOptions,
+): Promise<AuthResult> {
   const email = emailRaw.trim().toLowerCase();
   const [ipHash, ua] = await Promise.all([clientIpHash(), userAgent()]);
 
@@ -174,7 +234,7 @@ export async function login(emailRaw: string, password: string): Promise<AuthRes
         lockedMinutes: state.minutesLeft,
       };
     }
-    return recordFailure(ipHash, "PASSWORD", email.slice(0, 191) || null, state.failedCount);
+    return recordFailure(ipHash, "PASSWORD", email.slice(0, 191) || null, state.failedCount, opts?.snapshotFile);
   }
 
   // Parallel read: lockout state + user lookup in a single roundtrip
@@ -195,7 +255,12 @@ export async function login(emailRaw: string, password: string): Promise<AuthRes
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
   if (!user || !valid || !user.isActive) {
-    return recordFailure(ipHash, "PASSWORD", email || null, state.failedCount);
+    return recordFailure(ipHash, "PASSWORD", email || null, state.failedCount, opts?.snapshotFile);
+  }
+
+  const faceCheck = verifyUserFace(user, opts?.faceDescriptor);
+  if (!faceCheck.ok) {
+    return recordFailure(ipHash, "PASSWORD", user.email, state.failedCount, opts?.snapshotFile, faceCheck.reason);
   }
 
   // Parallel write: create session + audit log + lastLoginAt in 1 roundtrip
@@ -203,7 +268,7 @@ export async function login(emailRaw: string, password: string): Promise<AuthRes
   return { ok: true };
 }
 
-export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
+export async function loginWithPin(pinRaw: string, opts?: LoginFaceOptions): Promise<AuthResult> {
   const pin = pinRaw.trim();
   const [ipHash, ua] = await Promise.all([clientIpHash(), userAgent()]);
 
@@ -218,7 +283,7 @@ export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
         lockedMinutes: state.minutesLeft,
       };
     }
-    return recordFailure(ipHash, "PIN", null, state.failedCount);
+    return recordFailure(ipHash, "PIN", null, state.failedCount, opts?.snapshotFile);
   }
 
   // Parallel read: lockout state + active PIN-enabled admins in 1 roundtrip
@@ -226,7 +291,7 @@ export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
     getLockoutState(ipHash),
     db.adminUser.findMany({
       where: { isActive: true, pinHash: { not: null } },
-      select: { id: true, email: true, pinHash: true },
+      select: { id: true, email: true, pinHash: true, faceAuthEnabled: true, faceDescriptors: true },
     }),
   ]);
 
@@ -239,7 +304,7 @@ export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
     };
   }
 
-  let matched: { id: string; email: string } | null = null;
+  let matched: { id: string; email: string; faceAuthEnabled: boolean; faceDescriptors: unknown } | null = null;
   if (admins.length === 0) {
     await bcrypt.compare(pin, DUMMY_HASH);
   } else {
@@ -247,11 +312,16 @@ export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
       admins.map(async (a) => (a.pinHash && (await bcrypt.compare(pin, a.pinHash)) ? a : null)),
     );
     const found = results.find(Boolean);
-    if (found) matched = { id: found.id, email: found.email };
+    if (found) matched = found;
   }
 
   if (!matched) {
-    return recordFailure(ipHash, "PIN", null, state.failedCount);
+    return recordFailure(ipHash, "PIN", null, state.failedCount, opts?.snapshotFile);
+  }
+
+  const faceCheck = verifyUserFace(matched, opts?.faceDescriptor);
+  if (!faceCheck.ok) {
+    return recordFailure(ipHash, "PIN", matched.email, state.failedCount, opts?.snapshotFile, faceCheck.reason);
   }
 
   // Parallel write: create session + audit log + lastLoginAt in 1 roundtrip
@@ -364,6 +434,52 @@ export async function setAdminPin(userId: string, currentPassword: string, newPi
   await db.adminUser.update({
     where: { id: userId },
     data: { pinHash: await bcrypt.hash(newPin.trim(), BCRYPT_ROUNDS) },
+  });
+  return { ok: true };
+}
+
+export async function enrollAdminFace(
+  userId: string,
+  descriptorsRaw: string,
+  referencePhoto: File | null,
+): Promise<AuthResult> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(descriptorsRaw);
+  } catch {
+    return { ok: false, error: "Invalid face descriptor payload." };
+  }
+  const descriptors = parseStoredDescriptors(parsed);
+  if (descriptors.length === 0) {
+    return { ok: false, error: "No valid face detected. Please look clearly at the camera and try again." };
+  }
+
+  let refMediaId: string | undefined;
+  if (referencePhoto && referencePhoto.size > 0 && referencePhoto.size <= MAX_MEDIA_BYTES) {
+    const buf = Buffer.from(await referencePhoto.arrayBuffer());
+    const stored = await storeMedia(buf, `admin-face-ref-${Date.now()}.jpg`, "Authorized admin reference photo");
+    refMediaId = stored.id;
+  }
+
+  await db.adminUser.update({
+    where: { id: userId },
+    data: {
+      faceDescriptors: descriptors,
+      faceAuthEnabled: true,
+      ...(refMediaId ? { faceReferenceMediaId: refMediaId } : {}),
+    },
+  });
+  return { ok: true };
+}
+
+export async function disableAdminFace(userId: string, currentPassword: string): Promise<AuthResult> {
+  const user = await db.adminUser.findUnique({ where: { id: userId } });
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    return { ok: false, error: "Current password is incorrect." };
+  }
+  await db.adminUser.update({
+    where: { id: userId },
+    data: { faceAuthEnabled: false },
   });
   return { ok: true };
 }

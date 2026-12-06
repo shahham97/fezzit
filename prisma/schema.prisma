@@ -106,18 +106,24 @@ enum DeviceType {
 // ───────────────────────────── Admin & security ─────────────────────────────
 
 model AdminUser {
-  id           String         @id @default(cuid())
-  email        String         @unique @db.VarChar(191)
-  name         String         @db.VarChar(120)
-  passwordHash String         @db.VarChar(255)
-  pinHash      String?        @db.VarChar(255)
-  role         AdminRole      @default(OWNER)
-  isActive     Boolean        @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  sessions     AdminSession[]
-  leadNotes    LeadNote[]
+  id                   String         @id @default(cuid())
+  email                String         @unique @db.VarChar(191)
+  name                 String         @db.VarChar(120)
+  passwordHash         String         @db.VarChar(255)
+  pinHash              String?        @db.VarChar(255)
+  faceAuthEnabled      Boolean        @default(false)
+  faceDescriptors      Json?
+  faceReferenceMediaId String?
+  faceReferenceMedia   MediaAsset?    @relation("AdminFaceReference", fields: [faceReferenceMediaId], references: [id], onDelete: SetNull)
+  role                 AdminRole      @default(OWNER)
+  isActive             Boolean        @default(true)
+  lastLoginAt          DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  sessions             AdminSession[]
+  leadNotes            LeadNote[]
+
+  @@index([faceReferenceMediaId])
 }
 
 model AdminLoginAttempt {
@@ -181,6 +187,7 @@ model MediaAsset {
   createdAt     DateTime            @default(now())
   projectAssets ProjectAsset[]
   loginAttempts AdminLoginAttempt[]
+  adminFaceRefs AdminUser[]         @relation("AdminFaceReference")
 
   @@index([sha256])
   @@index([createdAt])
