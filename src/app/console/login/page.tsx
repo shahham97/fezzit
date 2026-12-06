@@ -107,7 +107,7 @@ function LoginForm() {
       </div>
 
       {mode === "password" ? (
-        <form action={pwAction} className="space-y-4">
+        <form action={pwAction} autoComplete="off" className="space-y-4">
           <input type="hidden" name="next" value={next} />
           <div>
             <label htmlFor="admin-email" className="block text-xs font-medium text-silver/90 mb-1.5">
@@ -119,7 +119,9 @@ function LoginForm() {
               type="email"
               required
               disabled={locked}
-              autoComplete="username"
+              autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
               className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold disabled:opacity-50"
             />
           </div>
@@ -133,7 +135,9 @@ function LoginForm() {
               type="password"
               required
               disabled={locked}
-              autoComplete="current-password"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore="true"
               className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold disabled:opacity-50"
             />
           </div>
@@ -160,7 +164,7 @@ function LoginForm() {
           </button>
         </form>
       ) : (
-        <form action={pinAction} className="space-y-4">
+        <form action={pinAction} autoComplete="off" className="space-y-4">
           <input type="hidden" name="next" value={next} />
           <div>
             <label htmlFor="admin-pin" className="block text-xs font-medium text-silver/90 mb-1.5">
@@ -175,7 +179,9 @@ function LoginForm() {
               maxLength={8}
               required
               disabled={locked}
-              autoComplete="one-time-code"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore="true"
               className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-3 text-center text-lg tracking-[0.45em] font-mono text-silver focus:outline-none focus:border-gold disabled:opacity-50"
             />
           </div>
