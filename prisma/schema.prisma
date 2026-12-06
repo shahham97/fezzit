@@ -110,6 +110,7 @@ model AdminUser {
   email        String         @unique @db.VarChar(191)
   name         String         @db.VarChar(120)
   passwordHash String         @db.VarChar(255)
+  pinHash      String?        @db.VarChar(255)
   role         AdminRole      @default(OWNER)
   isActive     Boolean        @default(true)
   lastLoginAt  DateTime?
@@ -117,6 +118,24 @@ model AdminUser {
   updatedAt    DateTime       @updatedAt
   sessions     AdminSession[]
   leadNotes    LeadNote[]
+}
+
+model AdminLoginAttempt {
+  id              String      @id @default(cuid())
+  method          String      @db.VarChar(16) // PASSWORD | PIN
+  emailAttempted  String?     @db.VarChar(191)
+  ipHash          String      @db.VarChar(128)
+  userAgent       String?     @db.VarChar(255)
+  success         Boolean     @default(false)
+  attemptNumber   Int         @default(0)
+  lockedUntil     DateTime?
+  snapshotMediaId String?
+  snapshotMedia   MediaAsset? @relation(fields: [snapshotMediaId], references: [id], onDelete: SetNull)
+  createdAt       DateTime    @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([success, createdAt])
+  @@index([snapshotMediaId])
 }
 
 model AdminSession {
@@ -158,9 +177,10 @@ model MediaAsset {
   height        Int?
   sha256        String         @db.VarChar(64)
   alt           String?        @db.VarChar(255)
-  data          Bytes          @db.LongBlob
-  createdAt     DateTime       @default(now())
+  data          Bytes               @db.LongBlob
+  createdAt     DateTime            @default(now())
   projectAssets ProjectAsset[]
+  loginAttempts AdminLoginAttempt[]
 
   @@index([sha256])
   @@index([createdAt])

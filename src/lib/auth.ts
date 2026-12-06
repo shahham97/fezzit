@@ -7,15 +7,29 @@ import type { AdminUser } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isProd } from "@/lib/env";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
-import { clientIpHash, hmac, randomToken, rateLimit, recordRateEvent, userAgent } from "@/lib/security";
+import { clientIpHash, hmac, randomToken, safeEqual, userAgent } from "@/lib/security";
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const DUMMY_HASH = "$2b$12$TnvGVHWjKmAHB8MQVYnHjOJnBgGXTF0mv6N.zhwIdCF5GFZYs2QaW"; // equalises timing for unknown emails
+const MAX_FAILED_ATTEMPTS = 3;
+const LOCKOUT_MS = 30 * 60 * 1000; // 30 minutes
+const BCRYPT_ROUNDS = 10;
+const DUMMY_HASH = "$2b$10$TnvGVHWjKmAHB8MQVYnHjOJnBgGXTF0mv6N.zhwIdCF5GFZYs2QaW"; // equalises timing for unknown emails/PINs
+const STRICT_EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
 export type SafeAdmin = Pick<AdminUser, "id" | "email" | "name" | "role">;
 
+export type AuthResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: string;
+      remainingAttempts?: number;
+      lockedMinutes?: number;
+      attemptToken?: string;
+    };
+
 export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 12);
+  return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
 export function validatePasswordStrength(pw: string): string | null {
@@ -26,50 +40,261 @@ export function validatePasswordStrength(pw: string): string | null {
   return null;
 }
 
-type LoginResult = { ok: true } | { ok: false; error: string };
+export function validatePinFormat(pin: string): string | null {
+  if (!/^\d{4,8}$/.test(pin)) return "PIN must be 4 to 8 digits (numbers only).";
+  return null;
+}
 
-export async function login(emailRaw: string, password: string): Promise<LoginResult> {
-  const email = emailRaw.trim().toLowerCase();
-  const ipKey = await clientIpHash();
-  const emailKey = hmac(`email:${email}`);
-  const window = 15 * 60 * 1000;
+/** Short-lived (60s) HMAC-signed token allowing a single snapshot upload for a specific failed login attempt. */
+export function signAttemptToken(attemptId: string): string {
+  const exp = Date.now() + 60_000;
+  const payload = `${attemptId}.${exp}`;
+  const sig = hmac(`snap:${payload}`);
+  return `${payload}.${sig}`;
+}
 
-  const [ipLimit, emailLimit] = await Promise.all([
-    rateLimit({ bucket: "login-ip", key: ipKey, limit: 20, windowMs: window, record: false, countOnlyFailures: true }),
-    rateLimit({ bucket: "login-email", key: emailKey, limit: 5, windowMs: window, record: false, countOnlyFailures: true }),
-  ]);
-  if (!ipLimit.allowed || !emailLimit.allowed) {
-    return { ok: false, error: "Too many failed attempts. Please wait 15 minutes and try again." };
+export function verifyAttemptToken(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [attemptId, expStr, sig] = parts;
+  const exp = Number(expStr);
+  if (!attemptId || !Number.isFinite(exp) || Date.now() > exp) return null;
+  const expected = hmac(`snap:${attemptId}.${expStr}`);
+  return safeEqual(sig, expected) ? attemptId : null;
+}
+
+/**
+ * Collective lockout check across BOTH Password and PIN attempts for the current IP.
+ * Any successful login resets the failure streak.
+ */
+export async function getLockoutState(ipHash: string): Promise<{
+  locked: boolean;
+  minutesLeft: number;
+  failedCount: number;
+}> {
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - LOCKOUT_MS);
+
+  const recent = await db.adminLoginAttempt.findMany({
+    where: { ipHash, createdAt: { gte: windowStart } },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: { success: true, lockedUntil: true, createdAt: true },
+  });
+
+  // Stop counting at the most recent successful login
+  let failedCount = 0;
+  let activeLockUntil: Date | null = null;
+  for (const row of recent) {
+    if (row.success) break;
+    failedCount += 1;
+    if (row.lockedUntil && row.lockedUntil > now) {
+      if (!activeLockUntil || row.lockedUntil > activeLockUntil) {
+        activeLockUntil = row.lockedUntil;
+      }
+    }
   }
 
-  const user = await db.adminUser.findUnique({ where: { email } });
+  if (activeLockUntil && activeLockUntil > now) {
+    const minutesLeft = Math.max(1, Math.ceil((activeLockUntil.getTime() - now.getTime()) / 60_000));
+    return { locked: true, minutesLeft, failedCount };
+  }
+
+  if (failedCount >= MAX_FAILED_ATTEMPTS) {
+    return { locked: true, minutesLeft: 30, failedCount };
+  }
+
+  return { locked: false, minutesLeft: 0, failedCount };
+}
+
+async function recordFailure(
+  ipHash: string,
+  method: "PASSWORD" | "PIN",
+  emailAttempted: string | null,
+  priorFailures: number,
+): Promise<AuthResult> {
+  const attemptNumber = priorFailures + 1;
+  const remaining = Math.max(0, MAX_FAILED_ATTEMPTS - attemptNumber);
+  const lockedUntil = remaining === 0 ? new Date(Date.now() + LOCKOUT_MS) : null;
+
+  const row = await db.adminLoginAttempt.create({
+    data: {
+      method,
+      emailAttempted,
+      ipHash,
+      userAgent: await userAgent(),
+      success: false,
+      attemptNumber,
+      lockedUntil,
+    },
+    select: { id: true },
+  });
+
+  const attemptToken = signAttemptToken(row.id);
+
+  if (remaining === 0) {
+    return {
+      ok: false,
+      error: "3 failed login attempts reached. The admin portal is locked for 30 minutes.",
+      remainingAttempts: 0,
+      lockedMinutes: 30,
+      attemptToken,
+    };
+  }
+
+  const label = remaining === 1 ? "1 attempt remaining" : `${remaining} attempts remaining`;
+  return {
+    ok: false,
+    error: `Invalid ${method === "PIN" ? "PIN" : "email or password"}. ${label} before a 30-minute lockout.`,
+    remainingAttempts: remaining,
+    attemptToken,
+  };
+}
+
+export async function login(emailRaw: string, password: string): Promise<AuthResult> {
+  const email = emailRaw.trim().toLowerCase();
+  const [ipHash, ua] = await Promise.all([clientIpHash(), userAgent()]);
+
+  // Strict input & anti-SQLi validation before querying AdminUser
+  const badInput =
+    email.length > 191 ||
+    password.length === 0 ||
+    password.length > 200 ||
+    email.includes("\0") ||
+    password.includes("\0") ||
+    !STRICT_EMAIL_RE.test(email);
+
+  if (badInput) {
+    const state = await getLockoutState(ipHash);
+    if (state.locked) {
+      return {
+        ok: false,
+        error: `Admin portal is locked due to 3 failed attempts. Try again in ${state.minutesLeft} minute${state.minutesLeft === 1 ? "" : "s"}.`,
+        remainingAttempts: 0,
+        lockedMinutes: state.minutesLeft,
+      };
+    }
+    return recordFailure(ipHash, "PASSWORD", email.slice(0, 191) || null, state.failedCount);
+  }
+
+  // Parallel read: lockout state + user lookup in a single roundtrip
+  const [state, user] = await Promise.all([
+    getLockoutState(ipHash),
+    db.adminUser.findUnique({ where: { email } }),
+  ]);
+
+  if (state.locked) {
+    return {
+      ok: false,
+      error: `Admin portal is locked due to 3 failed attempts. Try again in ${state.minutesLeft} minute${state.minutesLeft === 1 ? "" : "s"}.`,
+      remainingAttempts: 0,
+      lockedMinutes: state.minutesLeft,
+    };
+  }
+
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
   if (!user || !valid || !user.isActive) {
-    await Promise.all([
-      recordRateEvent("login-ip", ipKey, false),
-      recordRateEvent("login-email", emailKey, false),
-    ]);
-    return { ok: false, error: "Invalid email or password." };
+    return recordFailure(ipHash, "PASSWORD", email || null, state.failedCount);
   }
 
-  await createSession(user.id);
-  await db.adminUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  // Parallel write: create session + audit log + lastLoginAt in 1 roundtrip
+  await completeLogin(user.id, user.email, "PASSWORD", ipHash, ua);
   return { ok: true };
 }
 
-async function createSession(userId: string): Promise<void> {
+export async function loginWithPin(pinRaw: string): Promise<AuthResult> {
+  const pin = pinRaw.trim();
+  const [ipHash, ua] = await Promise.all([clientIpHash(), userAgent()]);
+
+  // Strict numeric-only PIN check (blocks SQLi / non-digit payloads before user lookup)
+  if (!/^\d{4,8}$/.test(pin)) {
+    const state = await getLockoutState(ipHash);
+    if (state.locked) {
+      return {
+        ok: false,
+        error: `Admin portal is locked due to 3 failed attempts. Try again in ${state.minutesLeft} minute${state.minutesLeft === 1 ? "" : "s"}.`,
+        remainingAttempts: 0,
+        lockedMinutes: state.minutesLeft,
+      };
+    }
+    return recordFailure(ipHash, "PIN", null, state.failedCount);
+  }
+
+  // Parallel read: lockout state + active PIN-enabled admins in 1 roundtrip
+  const [state, admins] = await Promise.all([
+    getLockoutState(ipHash),
+    db.adminUser.findMany({
+      where: { isActive: true, pinHash: { not: null } },
+      select: { id: true, email: true, pinHash: true },
+    }),
+  ]);
+
+  if (state.locked) {
+    return {
+      ok: false,
+      error: `Admin portal is locked due to 3 failed attempts. Try again in ${state.minutesLeft} minute${state.minutesLeft === 1 ? "" : "s"}.`,
+      remainingAttempts: 0,
+      lockedMinutes: state.minutesLeft,
+    };
+  }
+
+  let matched: { id: string; email: string } | null = null;
+  if (admins.length === 0) {
+    await bcrypt.compare(pin, DUMMY_HASH);
+  } else {
+    const results = await Promise.all(
+      admins.map(async (a) => (a.pinHash && (await bcrypt.compare(pin, a.pinHash)) ? a : null)),
+    );
+    const found = results.find(Boolean);
+    if (found) matched = { id: found.id, email: found.email };
+  }
+
+  if (!matched) {
+    return recordFailure(ipHash, "PIN", null, state.failedCount);
+  }
+
+  // Parallel write: create session + audit log + lastLoginAt in 1 roundtrip
+  await completeLogin(matched.id, matched.email, "PIN", ipHash, ua);
+  return { ok: true };
+}
+
+async function completeLogin(
+  userId: string,
+  email: string,
+  method: "PASSWORD" | "PIN",
+  ipHash: string,
+  ua: string | null,
+): Promise<void> {
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.adminSession.create({
-    data: {
-      tokenHash: hmac(`session:${token}`),
-      userId,
-      expiresAt,
-      ipHash: await clientIpHash(),
-      userAgent: await userAgent(),
-    },
-  });
+
+  await Promise.all([
+    db.adminSession.create({
+      data: {
+        tokenHash: hmac(`session:${token}`),
+        userId,
+        expiresAt,
+        ipHash,
+        userAgent: ua,
+      },
+    }),
+    db.adminLoginAttempt.create({
+      data: {
+        method,
+        emailAttempted: email,
+        ipHash,
+        userAgent: ua,
+        success: true,
+        attemptNumber: 0,
+      },
+    }),
+    db.adminUser.update({
+      where: { id: userId },
+      data: { lastLoginAt: new Date() },
+    }),
+  ]);
+
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -77,9 +302,7 @@ async function createSession(userId: string): Promise<void> {
     sameSite: "strict",
     path: "/",
     expires: expiresAt,
-    // No `domain` attribute: host-only cookie, never sent to the public website.
   });
-  // Clean up expired sessions opportunistically
   void db.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => undefined);
 }
 
@@ -117,7 +340,7 @@ export async function logout(): Promise<void> {
   jar.delete(SESSION_COOKIE);
 }
 
-export async function changePassword(userId: string, current: string, next: string): Promise<LoginResult> {
+export async function changePassword(userId: string, current: string, next: string): Promise<AuthResult> {
   const user = await db.adminUser.findUnique({ where: { id: userId } });
   if (!user || !(await bcrypt.compare(current, user.passwordHash))) {
     return { ok: false, error: "Current password is incorrect." };
@@ -125,9 +348,22 @@ export async function changePassword(userId: string, current: string, next: stri
   const weak = validatePasswordStrength(next);
   if (weak) return { ok: false, error: weak };
   await db.adminUser.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
-  // Invalidate all other sessions
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value ?? "";
   await db.adminSession.deleteMany({ where: { userId, NOT: { tokenHash: hmac(`session:${token}`) } } });
+  return { ok: true };
+}
+
+export async function setAdminPin(userId: string, currentPassword: string, newPin: string): Promise<AuthResult> {
+  const user = await db.adminUser.findUnique({ where: { id: userId } });
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    return { ok: false, error: "Current password is incorrect." };
+  }
+  const invalid = validatePinFormat(newPin.trim());
+  if (invalid) return { ok: false, error: invalid };
+  await db.adminUser.update({
+    where: { id: userId },
+    data: { pinHash: await bcrypt.hash(newPin.trim(), BCRYPT_ROUNDS) },
+  });
   return { ok: true };
 }

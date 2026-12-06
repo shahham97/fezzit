@@ -16,7 +16,8 @@ const NAV = [
   { href: "/technologies", label: "Technologies" },
   { href: "/content", label: "Website Content" },
   { href: "/email", label: "Email & Resend" },
-  { href: "/account", label: "Security" },
+  { href: "/security-logs", label: "Security Logs" },
+  { href: "/account", label: "Security & PIN" },
 ];
 
 export default function AdminShell({

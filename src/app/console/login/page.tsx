@@ -1,64 +1,208 @@
 "use client";
 
-import { useActionState, useEffect, Suspense } from "react";
+import { useActionState, useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { loginAction } from "./actions";
+import { loginAction, loginWithPinAction, type LoginActionState } from "./actions";
+
+/**
+ * Captures a single front-camera frame on failed login ONLY when the browser
+ * already has camera permission granted on this device (respects native browser permissions,
+ * displays no extra UI toast or prompt on the login screen).
+ */
+async function captureSnapshotIfPermitted(attemptToken: string) {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
+  try {
+    // Only proceed if camera permission was already granted on this browser
+    if (navigator.permissions?.query) {
+      const perm = await navigator.permissions.query({ name: "camera" as PermissionName });
+      if (perm.state !== "granted") return;
+    } else {
+      return;
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    try {
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      await video.play();
+      // Wait briefly for camera auto-exposure to settle
+      await new Promise((r) => setTimeout(r, 250));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+      if (!blob) return;
+
+      const fd = new FormData();
+      fd.append("attemptToken", attemptToken);
+      fd.append("image", blob, "attempt.jpg");
+      await fetch("/api/admin/login-snapshot", { method: "POST", body: fd });
+    } finally {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+  } catch {
+    // Never interrupt login flow or reveal capture state
+  }
+}
 
 function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next") ?? "/";
-  const [state, action, pending] = useActionState(loginAction, {});
+  const [mode, setMode] = useState<"password" | "pin">("password");
+  const [pwState, pwAction, pwPending] = useActionState<LoginActionState, FormData>(loginAction, {});
+  const [pinState, pinAction, pinPending] = useActionState<LoginActionState, FormData>(loginWithPinAction, {});
+  const handledToken = useRef<string | null>(null);
+
+  const activeState = mode === "password" ? pwState : pinState;
+  const pending = mode === "password" ? pwPending : pinPending;
+  const locked = Boolean(pwState.lockedMinutes || pinState.lockedMinutes);
 
   useEffect(() => {
-    if (state.redirectTo) {
-      window.location.assign(state.redirectTo);
+    const dest = pwState.redirectTo || pinState.redirectTo;
+    if (dest) {
+      window.location.assign(dest);
     }
-  }, [state.redirectTo]);
+  }, [pwState.redirectTo, pinState.redirectTo]);
+
+  useEffect(() => {
+    const token = pwState.attemptToken || pinState.attemptToken;
+    if (token && token !== handledToken.current) {
+      handledToken.current = token;
+      void captureSnapshotIfPermitted(token);
+    }
+  }, [pwState.attemptToken, pinState.attemptToken]);
 
   return (
-    <form action={action} className="space-y-4">
-      <input type="hidden" name="next" value={next} />
-      <div>
-        <label htmlFor="admin-email" className="block text-xs font-medium text-silver/90 mb-1.5">
-          Email Address
-        </label>
-        <input
-          id="admin-email"
-          name="email"
-          type="email"
-          required
-          autoComplete="username"
-          className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold"
-        />
-      </div>
-      <div>
-        <label htmlFor="admin-password" className="block text-xs font-medium text-silver/90 mb-1.5">
-          Password
-        </label>
-        <input
-          id="admin-password"
-          name="password"
-          type="password"
-          required
-          autoComplete="current-password"
-          className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold"
-        />
+    <div className="space-y-5">
+      {/* Mode switcher: Password | PIN */}
+      <div className="grid grid-cols-2 rounded-lg border border-white/10 bg-obsidian p-1 text-xs">
+        <button
+          type="button"
+          onClick={() => setMode("password")}
+          className={`rounded-md py-2 font-medium transition cursor-pointer ${
+            mode === "password" ? "bg-gold text-obsidian" : "text-steel hover:text-silver"
+          }`}
+        >
+          Email &amp; Password
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("pin")}
+          className={`rounded-md py-2 font-medium transition cursor-pointer ${
+            mode === "pin" ? "bg-gold text-obsidian" : "text-steel hover:text-silver"
+          }`}
+        >
+          Quick PIN
+        </button>
       </div>
 
-      {state.error && (
-        <div role="alert" className="rounded-lg border border-red-400/35 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-          {state.error}
-        </div>
+      {mode === "password" ? (
+        <form action={pwAction} className="space-y-4">
+          <input type="hidden" name="next" value={next} />
+          <div>
+            <label htmlFor="admin-email" className="block text-xs font-medium text-silver/90 mb-1.5">
+              Email Address
+            </label>
+            <input
+              id="admin-email"
+              name="email"
+              type="email"
+              required
+              disabled={locked}
+              autoComplete="username"
+              className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold disabled:opacity-50"
+            />
+          </div>
+          <div>
+            <label htmlFor="admin-password" className="block text-xs font-medium text-silver/90 mb-1.5">
+              Password
+            </label>
+            <input
+              id="admin-password"
+              name="password"
+              type="password"
+              required
+              disabled={locked}
+              autoComplete="current-password"
+              className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-2.5 text-sm text-silver focus:outline-none focus:border-gold disabled:opacity-50"
+            />
+          </div>
+
+          {activeState.error && (
+            <div
+              role="alert"
+              className={`rounded-lg border px-3.5 py-2.5 text-xs space-y-1 ${
+                activeState.lockedMinutes
+                  ? "border-red-500/50 bg-red-950/60 text-red-100"
+                  : "border-amber-400/40 bg-amber-950/40 text-amber-200"
+              }`}
+            >
+              <p className="font-medium">{activeState.error}</p>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending || locked}
+            className="w-full rounded-lg bg-gold py-2.5 text-sm font-semibold text-obsidian hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+          >
+            {pending ? "Signing in..." : locked ? "Portal Locked" : "Sign in to Admin Portal"}
+          </button>
+        </form>
+      ) : (
+        <form action={pinAction} className="space-y-4">
+          <input type="hidden" name="next" value={next} />
+          <div>
+            <label htmlFor="admin-pin" className="block text-xs font-medium text-silver/90 mb-1.5">
+              Admin PIN
+            </label>
+            <input
+              id="admin-pin"
+              name="pin"
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]{4,8}"
+              maxLength={8}
+              required
+              disabled={locked}
+              autoComplete="one-time-code"
+              className="w-full rounded-lg bg-obsidian border border-white/12 px-3.5 py-3 text-center text-lg tracking-[0.45em] font-mono text-silver focus:outline-none focus:border-gold disabled:opacity-50"
+            />
+          </div>
+
+          {activeState.error && (
+            <div
+              role="alert"
+              className={`rounded-lg border px-3.5 py-2.5 text-xs space-y-1 ${
+                activeState.lockedMinutes
+                  ? "border-red-500/50 bg-red-950/60 text-red-100"
+                  : "border-amber-400/40 bg-amber-950/40 text-amber-200"
+              }`}
+            >
+              <p className="font-medium">{activeState.error}</p>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending || locked}
+            className="w-full rounded-lg bg-gold py-2.5 text-sm font-semibold text-obsidian hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+          >
+            {pending ? "Verifying PIN..." : locked ? "Portal Locked" : "Sign in with PIN"}
+          </button>
+        </form>
       )}
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-lg bg-gold py-2.5 text-sm font-semibold text-obsidian hover:opacity-90 disabled:opacity-60 transition cursor-pointer"
-      >
-        {pending ? "Signing in..." : "Sign in to Admin Portal"}
-      </button>
-    </form>
+    </div>
   );
 }
 
@@ -78,7 +222,7 @@ export default function AdminLoginPage() {
           <LoginForm />
         </Suspense>
         <p className="text-[11px] text-steel text-center">
-          Authorized personnel only. Sessions expire automatically after 12 hours.
+          Authorized personnel only. 3 failed attempts trigger a 30-minute lockout.
         </p>
       </div>
     </main>
