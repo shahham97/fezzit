@@ -25,8 +25,6 @@ export default async function AdminDashboardPage() {
   const d180 = new Date(now.getTime() - 180 * 864e5);
 
   const [
-    sessionsCurr,
-    sessionsPrev,
     pageViewsCurr,
     pageViewsPrev,
     inquiriesCurr,
@@ -41,8 +39,6 @@ export default async function AdminDashboardPage() {
     topPagesRaw,
     topServicesRaw,
   ] = await Promise.all([
-    db.analyticsSession.findMany({ where: { startedAt: { gte: d30 } }, select: { visitorId: true } }),
-    db.analyticsSession.findMany({ where: { startedAt: { gte: d60, lt: d30 } }, select: { visitorId: true } }),
     db.analyticsEvent.count({ where: { type: "pageview", createdAt: { gte: d30 } } }),
     db.analyticsEvent.count({ where: { type: "pageview", createdAt: { gte: d60, lt: d30 } } }),
     db.formSubmission.count({ where: { createdAt: { gte: d30 } } }),
@@ -52,7 +48,7 @@ export default async function AdminDashboardPage() {
     db.service.count({ where: { status: "PUBLISHED", deletedAt: null } }),
     db.project.count({ where: { status: "PUBLISHED", deletedAt: null } }),
     db.blogPost.count({ where: { status: "PUBLISHED", deletedAt: null } }),
-    db.analyticsSession.findMany({ where: { startedAt: { gte: d180 } }, select: { startedAt: true } }),
+    db.analyticsSession.findMany({ where: { startedAt: { gte: d180 } }, select: { startedAt: true, visitorId: true } }),
     db.formSubmission.findMany({
       where: { createdAt: { gte: new Date(now.getTime() - 14 * 864e5) } },
       select: { createdAt: true },
@@ -72,6 +68,9 @@ export default async function AdminDashboardPage() {
       take: 6,
     }),
   ]);
+
+  const sessionsCurr = recentSessions.filter((s) => s.startedAt >= d30);
+  const sessionsPrev = recentSessions.filter((s) => s.startedAt >= d60 && s.startedAt < d30);
 
   const totalVisitorsCurr = sessionsCurr.length;
   const totalVisitorsPrev = sessionsPrev.length;

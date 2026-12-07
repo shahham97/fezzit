@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { captureVideoFrame, extractFaceDescriptor, loadFaceApi } from "@/lib/face-client";
+import { captureVideoFrame, extractFaceDescriptor, loadFaceApi, warmupFaceApi } from "@/lib/face-client";
 import {
   changePasswordAction,
   disableFaceAction,
@@ -52,7 +52,10 @@ export default function AccountClient({ faceAuthEnabled, enrolledCount, referenc
           video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         }),
-        loadFaceApi().then(() => setModelsReady(true)),
+        loadFaceApi().then(() => {
+          setModelsReady(true);
+          void warmupFaceApi();
+        }),
       ]);
       streamRef.current = stream;
       const video = videoRef.current;

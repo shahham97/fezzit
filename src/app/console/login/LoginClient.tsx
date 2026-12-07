@@ -1,37 +1,78 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, Suspense, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, Suspense, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { captureVideoFrame, extractFaceDescriptor, loadFaceApi } from "@/lib/face-client";
+import {
+  canvasToJpegBlob,
+  captureVideoCanvas,
+  extractFaceDescriptor,
+  loadFaceApi,
+  warmupFaceApi,
+} from "@/lib/face-client";
 import { loginAction, loginWithPinAction, type LoginActionState } from "./actions";
+
+const LIVE_FACE_MAX_AGE_MS = 3500;
+const BACKGROUND_SCAN_INTERVAL_MS = 1400;
+
+function uploadAttemptSnapshot(attemptToken: string, canvas: HTMLCanvasElement) {
+  void canvasToJpegBlob(canvas, 0.72)
+    .then((blob) => {
+      if (!blob || blob.size === 0) return;
+      const body = new FormData();
+      body.append("attemptToken", attemptToken);
+      body.append("image", new File([blob], "attempt.jpg", { type: "image/jpeg" }));
+      return fetch("/api/admin/login-snapshot", {
+        method: "POST",
+        body,
+        keepalive: blob.size < 60_000,
+      });
+    })
+    .catch(() => undefined);
+}
 
 function LoginForm({ faceRequired }: { faceRequired: boolean }) {
   const params = useSearchParams();
   const next = params.get("next") ?? "/";
   const [mode, setMode] = useState<"password" | "pin">("password");
   const [state, setState] = useState<LoginActionState>({});
-  const [isPending, startTransition] = useTransition();
   const [verifying, setVerifying] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const liveFaceRef = useRef<{ descriptor: number[]; capturedAt: number } | null>(null);
+  const inFlightScanRef = useRef<Promise<number[] | null> | null>(null);
+  const scanCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const verifyingRef = useRef(false);
+  const mountedRef = useRef(true);
+
   const [camState, setCamState] = useState<"idle" | "starting" | "ready" | "denied" | "unsupported">("idle");
   const [modelsReady, setModelsReady] = useState(!faceRequired);
+  const [faceDetected, setFaceDetected] = useState(false);
 
   const locked = Boolean(state.lockedMinutes);
-  const busy = isPending || verifying;
+  const busy = verifying;
 
-  async function startCamera() {
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  const startCamera = useCallback(async (isCancelled?: () => boolean) => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setCamState("unsupported");
       return;
     }
+    stopStream();
     setCamState("starting");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } },
         audio: false,
       });
+      if (isCancelled?.() || !mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       const video = videoRef.current;
       if (video) {
@@ -42,40 +83,110 @@ function LoginForm({ faceRequired }: { faceRequired: boolean }) {
         video.setAttribute("playsinline", "");
         await video.play().catch(() => undefined);
       }
-      setCamState("ready");
+      if (!isCancelled?.() && mountedRef.current) {
+        setCamState("ready");
+      }
     } catch {
-      setCamState("denied");
+      if (!isCancelled?.() && mountedRef.current) {
+        setCamState("denied");
+      }
     }
-  }
+  }, [stopStream]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+
     // Always request camera when face verification is enabled; also preload face models
     if (faceRequired) {
-      void startCamera();
+      void startCamera(isCancelled);
       void loadFaceApi()
-        .then(() => setModelsReady(true))
-        .catch(() => setModelsReady(false));
+        .then(() => {
+          if (!cancelled) setModelsReady(true);
+        })
+        .catch(() => {
+          if (!cancelled) setModelsReady(false);
+        });
     } else {
       // Even before face enrollment, start camera if already permitted so wrong attempts capture snapshots
       if (typeof navigator !== "undefined" && navigator.permissions?.query) {
         navigator.permissions
           .query({ name: "camera" as PermissionName })
           .then((p) => {
-            if (p.state === "granted") void startCamera();
+            if (!cancelled && p.state === "granted") void startCamera(isCancelled);
           })
           .catch(() => undefined);
       }
     }
 
     return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
+      cancelled = true;
+      mountedRef.current = false;
+      stopStream();
     };
-  }, [faceRequired]);
+  }, [faceRequired, startCamera, stopStream]);
+
+  useEffect(() => {
+    if (!faceRequired || camState !== "ready" || !modelsReady || locked) return;
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let warmedOnce = false;
+
+    const runScanLoop = async () => {
+      if (cancelled) return;
+      if (!document.hidden && !verifyingRef.current && videoRef.current) {
+        if (!scanCanvasRef.current) {
+          scanCanvasRef.current = document.createElement("canvas");
+        }
+        const canvas = captureVideoCanvas(videoRef.current, 320, scanCanvasRef.current);
+        if (canvas) {
+          const scanPromise = extractFaceDescriptor(canvas, { fast: true })
+            .then((descriptor) => {
+              if (cancelled) return descriptor;
+              if (descriptor) {
+                liveFaceRef.current = { descriptor, capturedAt: Date.now() };
+                setFaceDetected(true);
+              } else {
+                if (!warmedOnce) {
+                  warmedOnce = true;
+                  void warmupFaceApi();
+                }
+                if (!liveFaceRef.current || Date.now() - liveFaceRef.current.capturedAt > LIVE_FACE_MAX_AGE_MS) {
+                  setFaceDetected(false);
+                }
+              }
+              return descriptor;
+            })
+            .catch(() => null)
+            .finally(() => {
+              if (inFlightScanRef.current === scanPromise) {
+                inFlightScanRef.current = null;
+              }
+            });
+          inFlightScanRef.current = scanPromise;
+          await scanPromise;
+        }
+      }
+      if (!cancelled) {
+        timerId = setTimeout(() => {
+          void runScanLoop();
+        }, BACKGROUND_SCAN_INTERVAL_MS);
+      }
+    };
+
+    void runScanLoop();
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [faceRequired, camState, modelsReady, locked]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (locked || busy) return;
+    if (locked || busy || verifyingRef.current) return;
 
     const form = e.currentTarget;
     const fd = new FormData(form);
@@ -86,44 +197,56 @@ function LoginForm({ faceRequired }: { faceRequired: boolean }) {
       return;
     }
 
+    verifyingRef.current = true;
     setVerifying(true);
     setState({});
 
+    const video = videoRef.current;
+    const snapCanvas = video && camState === "ready" ? captureVideoCanvas(video, 360) : null;
+
     try {
-      const video = videoRef.current;
-      if (video && camState === "ready") {
-        const frame = await captureVideoFrame(video, 640);
-        if (frame) {
-          fd.append("snapshot", new File([frame.blob], "attempt.jpg", { type: "image/jpeg" }));
-          if (faceRequired) {
-            const descriptor = await extractFaceDescriptor(frame.canvas);
-            if (descriptor) {
-              fd.append("faceDescriptor", JSON.stringify(descriptor));
-            }
-          }
+      if (faceRequired) {
+        let descriptor: number[] | null = null;
+        const cached = liveFaceRef.current;
+        if (cached && Date.now() - cached.capturedAt <= LIVE_FACE_MAX_AGE_MS) {
+          descriptor = cached.descriptor;
+        } else if (inFlightScanRef.current) {
+          descriptor = await inFlightScanRef.current;
+        }
+        if (!descriptor && snapCanvas) {
+          descriptor = await extractFaceDescriptor(snapCanvas);
+        }
+        if (descriptor) {
+          fd.append("faceDescriptor", JSON.stringify(descriptor));
         }
       }
     } catch {
-      // Server will enforce face verification and record snapshot if available
+      // Server will enforce face verification and return attemptToken if failed
     }
 
-    startTransition(async () => {
-      try {
-        const res =
-          mode === "password"
-            ? await loginAction({}, fd)
-            : await loginWithPinAction({}, fd);
+    try {
+      const res =
+        mode === "password"
+          ? await loginAction({}, fd)
+          : await loginWithPinAction({}, fd);
 
-        if (res.redirectTo) {
-          streamRef.current?.getTracks().forEach((t) => t.stop());
-          window.location.assign(res.redirectTo);
-          return;
-        }
-        setState(res);
-      } finally {
-        setVerifying(false);
+      if (res.redirectTo) {
+        stopStream();
+        window.location.assign(res.redirectTo);
+        return;
       }
-    });
+
+      liveFaceRef.current = null;
+      setFaceDetected(false);
+      setState(res);
+
+      if (res.attemptToken && snapCanvas) {
+        uploadAttemptSnapshot(res.attemptToken, snapCanvas);
+      }
+    } finally {
+      verifyingRef.current = false;
+      setVerifying(false);
+    }
   }
 
   return (
@@ -143,7 +266,9 @@ function LoginForm({ faceRequired }: { faceRequired: boolean }) {
             <span className="text-steel">
               {camState === "ready"
                 ? modelsReady
-                  ? "Ready"
+                  ? faceDetected
+                    ? "Face Ready"
+                    : "Ready"
                   : "Loading face engine…"
                 : camState === "starting"
                   ? "Starting camera…"

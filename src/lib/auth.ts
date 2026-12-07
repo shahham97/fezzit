@@ -3,6 +3,7 @@ import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { AdminUser } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isProd } from "@/lib/env";
@@ -240,7 +241,17 @@ export async function login(
   // Parallel read: lockout state + user lookup in a single roundtrip
   const [state, user] = await Promise.all([
     getLockoutState(ipHash),
-    db.adminUser.findUnique({ where: { email } }),
+    db.adminUser.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        isActive: true,
+        faceAuthEnabled: true,
+        faceDescriptors: true,
+      },
+    }),
   ]);
 
   if (state.locked) {
@@ -329,6 +340,16 @@ export async function loginWithPin(pinRaw: string, opts?: LoginFaceOptions): Pro
   return { ok: true };
 }
 
+function runAfterResponse(task: () => Promise<unknown>): void {
+  try {
+    after(async () => {
+      await task().catch(() => undefined);
+    });
+  } catch {
+    void task().catch(() => undefined);
+  }
+}
+
 async function completeLogin(
   userId: string,
   email: string,
@@ -359,10 +380,6 @@ async function completeLogin(
         attemptNumber: 0,
       },
     }),
-    db.adminUser.update({
-      where: { id: userId },
-      data: { lastLoginAt: new Date() },
-    }),
   ]);
 
   const jar = await cookies();
@@ -373,7 +390,16 @@ async function completeLogin(
     path: "/",
     expires: expiresAt,
   });
-  void db.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => undefined);
+
+  runAfterResponse(() =>
+    Promise.all([
+      db.adminUser.update({
+        where: { id: userId },
+        data: { lastLoginAt: new Date() },
+      }),
+      db.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
+    ]),
+  );
 }
 
 export const getAdmin = cache(async (): Promise<SafeAdmin | null> => {
