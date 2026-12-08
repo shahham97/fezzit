@@ -87,10 +87,7 @@ export function middleware(req: NextRequest) {
   const reqHost = host ? stripPort(host) : null;
   const canonicalHost = getCanonicalHost();
   if (reqHost && canonicalHost && !isLocalHost(reqHost) && !isLocalHost(canonicalHost)) {
-    if (isWwwCounterpart(reqHost, canonicalHost)) {
-      return NextResponse.redirect(`https://${canonicalHost}${pathname}${search}`, 308);
-    }
-    if (reqHost !== canonicalHost) {
+    if (reqHost !== canonicalHost && !isWwwCounterpart(reqHost, canonicalHost)) {
       const res = NextResponse.next();
       res.headers.set("X-Robots-Tag", "noindex, nofollow");
       return res;
