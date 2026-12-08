@@ -2,23 +2,37 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCachedBlogList } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 import CtaSection from "@/components/public/CtaSection";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Blog & Insights",
-  description: "Practical articles on web engineering, technical SEO, and business workflow automation.",
-  alternates: { canonical: siteUrl("/blog") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata({
+    title: "Blog & Insights",
+    description: "Practical articles on web engineering, technical SEO, and business workflow automation.",
+    path: "/blog",
+  });
+}
 
 export default async function BlogPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const { category } = await searchParams;
   const { categories, posts } = await getCachedBlogList(category);
 
+  const blogSchema = {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${siteUrl("/blog")}#blog`,
+    url: siteUrl("/blog"),
+    name: "Blog & Insights",
+    description: "Practical articles on web engineering, technical SEO, and business workflow automation.",
+    publisher: { "@id": `${siteUrl()}/#organization` },
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(blogSchema) }} />
       <section className="border-b border-white/[0.07] py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 space-y-6">
           <div className="max-w-3xl space-y-4">
@@ -78,6 +92,8 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
                     <img
                       src={post.featuredImage}
                       alt={post.featuredImageAlt || post.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-44 w-full object-cover border-b border-white/[0.07]"
                     />
                   )}

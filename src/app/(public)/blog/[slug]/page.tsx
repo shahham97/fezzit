@@ -4,30 +4,35 @@ import { notFound } from "next/navigation";
 import { getCachedBlogPost } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
 import { sanitizeRichText } from "@/lib/sanitize";
+import { absoluteUrl, buildPageMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const data = await getCachedBlogPost(slug);
-  if (!data) return { title: "Article not found" };
+  if (!data) {
+    return {
+      title: "Article not found",
+      robots: { index: false, follow: false },
+    };
+  }
   const { post } = data;
-  return {
+  return buildPageMetadata({
     title: post.metaTitle || post.title,
     description: post.metaDescription || post.excerpt || undefined,
-    robots: post.noindex ? { index: false, follow: false } : undefined,
-    alternates: { canonical: post.canonicalUrl || siteUrl(`/blog/${post.slug}`) },
-    openGraph: {
-      type: "article",
-      title: post.metaTitle || post.title,
-      description: post.metaDescription || post.excerpt || undefined,
-      url: siteUrl(`/blog/${post.slug}`),
-      publishedTime: new Date(post.publishedAt ?? post.createdAt).toISOString(),
-      ...(post.ogImage || post.featuredImage ? { images: [{ url: (post.ogImage || post.featuredImage)! }] } : {}),
-    },
-  };
+    path: `/blog/${post.slug}`,
+    canonicalUrl: post.canonicalUrl,
+    image: post.ogImage || post.featuredImage,
+    type: "article",
+    publishedTime: new Date(post.publishedAt ?? post.createdAt).toISOString(),
+    modifiedTime: new Date(post.updatedAt).toISOString(),
+    authors: [post.authorName],
+    noindex: post.noindex,
+    nofollow: post.noindex,
+  });
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -41,12 +46,13 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     "@type": "Article",
     headline: post.title,
     description: post.excerpt || post.metaDescription || undefined,
-    author: { "@type": "Person", name: post.authorName },
-    publisher: { "@type": "Organization", name: "Hammad Saif Corp.", url: siteUrl() },
+    author: { "@type": "Person", name: post.authorName, url: siteUrl("/about") },
+    publisher: { "@id": `${siteUrl()}/#organization` },
     datePublished: new Date(post.publishedAt ?? post.createdAt).toISOString(),
     dateModified: new Date(post.updatedAt).toISOString(),
-    mainEntityOfPage: siteUrl(`/blog/${post.slug}`),
-    ...(post.featuredImage ? { image: post.featuredImage } : {}),
+    mainEntityOfPage: { "@type": "WebPage", "@id": siteUrl(`/blog/${post.slug}`) },
+    image: absoluteUrl(post.ogImage || post.featuredImage) ?? siteUrl("/opengraph-image"),
+    ...(post.category?.name ? { articleSection: post.category.name } : {}),
   };
 
   const breadcrumbSchema = {
@@ -94,6 +100,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           <img
             src={post.featuredImage}
             alt={post.featuredImageAlt || post.title}
+            fetchPriority="high"
+            decoding="async"
             className="w-full max-h-[460px] object-cover rounded-2xl border border-white/10"
           />
         )}

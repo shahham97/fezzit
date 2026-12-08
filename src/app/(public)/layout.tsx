@@ -7,7 +7,7 @@ import SiteFooter from "@/components/public/SiteFooter";
 import WhatsAppButton from "@/components/public/WhatsAppButton";
 import AnalyticsAndConsent from "@/components/public/AnalyticsAndConsent";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const [general, analytics, { navItems, footerLinks }] = await Promise.all([

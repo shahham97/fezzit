@@ -2,18 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCachedServicesCatalogue } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import { formatMoney } from "@/lib/utils";
 import ServiceIcon from "@/components/public/ServiceIcon";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Services",
-  description:
-    "Web development, custom web applications, Shopify, WordPress, technical SEO and workflow automation services for businesses in Australia and Europe.",
-  alternates: { canonical: siteUrl("/services") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata({
+    title: "Services",
+    description:
+      "Web development, custom web applications, Shopify, WordPress, technical SEO and workflow automation services for businesses in Australia and Europe.",
+    path: "/services",
+  });
+}
 
 function pricingLabel(s: {
   showPricing: boolean;
@@ -70,8 +73,30 @@ export default async function ServicesPage() {
     })),
   };
 
+  const allServices = groups.flatMap((g) => g.services);
+
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${siteUrl("/services")}#webpage`,
+    url: siteUrl("/services"),
+    name: "Services",
+    description:
+      "Web development, custom web applications, Shopify, WordPress, technical SEO and workflow automation services for businesses in Australia and Europe.",
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: allServices.map((svc, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: svc.name,
+        url: siteUrl(`/services/${svc.slug}`),
+      })),
+    },
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       <section className="border-b border-white/[0.07] py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 max-w-3xl space-y-4">

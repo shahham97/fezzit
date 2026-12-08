@@ -16,6 +16,10 @@ function StaticFallback({ hint }: { hint: string }) {
         <img
           src="/brand/hero-object.jpg"
           alt="Hammad Saif Corp. obsidian geometric core"
+          width={460}
+          height={460}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover scale-110"
         />
         <div
@@ -34,17 +38,44 @@ export default function Hero3DWrapper({ hint }: { hint: string }) {
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    const isMobileViewport = window.innerWidth < 768;
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+    const saveData = Boolean(nav.connection?.saveData);
+    if (reduced || isMobileViewport || saveData) {
       setCanRender3D(false);
       return;
     }
-    try {
-      const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-      setCanRender3D(Boolean(gl));
-    } catch {
-      setCanRender3D(false);
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const enableIfWebGL = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+        setCanRender3D(Boolean(gl));
+      } catch {
+        setCanRender3D(false);
+      }
+    };
+
+    if ("requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(enableIfWebGL, { timeout: 600 });
+    } else {
+      timerId = setTimeout(enableIfWebGL, 150);
     }
+
+    return () => {
+      cancelled = true;
+      if (idleId !== null && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+    };
   }, []);
 
   if (canRender3D === false) {

@@ -52,6 +52,8 @@ export default function ProjectCard({ project }: { project: Project }) {
             <img
               src={logo}
               alt={`${project.title} logo`}
+              loading="lazy"
+              decoding="async"
               className="max-h-10 w-auto max-w-[172px] object-contain"
             />
           ) : (

@@ -1,24 +1,53 @@
 import type { Metadata } from "next";
 import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import { getSettings } from "@/lib/settings";
 import { initialsOf } from "@/lib/utils";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "About Us",
-  description:
-    "Founded in early 2025, Hammad Saif Corp. builds software, websites, SEO and automation for businesses in Australia and Europe.",
-  alternates: { canonical: siteUrl("/about") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata({
+    title: "About Us",
+    description:
+      "Founded in early 2025, Hammad Saif Corp. builds software, websites, SEO and automation for businesses in Australia and Europe.",
+    path: "/about",
+  });
+}
 
 export default async function AboutPage() {
   const [about, general] = await Promise.all([getSettings("about"), getSettings("general")]);
   const paragraphs = about.story.split(/\n+/).filter(Boolean);
 
+  const aboutSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "AboutPage",
+        "@id": `${siteUrl("/about")}#webpage`,
+        url: siteUrl("/about"),
+        name: `About ${general.legalName}`,
+        description: about.intro,
+        about: { "@id": `${siteUrl()}/#organization` },
+      },
+      {
+        "@type": "Person",
+        "@id": `${siteUrl("/about")}#founder`,
+        name: about.founderName,
+        jobTitle: about.founderRole,
+        alumniOf: about.founderEducation
+          ? { "@type": "CollegeOrUniversity", name: about.founderEducation }
+          : undefined,
+        description: about.founderBio,
+        worksFor: { "@id": `${siteUrl()}/#organization` },
+      },
+    ],
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }} />
       <section className="border-b border-white/[0.07] py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 max-w-3xl space-y-4">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">

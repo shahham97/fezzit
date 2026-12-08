@@ -15,7 +15,7 @@ export default function SiteHeader({ items, companyName }: { items: NavItem[]; c
       <div className="mx-auto max-w-7xl px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
         <Link href="/" className="flex items-center shrink-0" aria-label={companyName}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/hs-logo-dark.svg" alt={companyName} className="h-9 w-auto" />
+          <img src="/brand/hs-logo-dark.svg" alt={companyName} width={32} height={36} className="h-9 w-auto" />
         </Link>
 
         <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-sm">

@@ -51,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "digital agency Europe",
       "Hammad Saif Corp.",
     ],
-    alternates: { canonical: siteUrl("/") },
+    alternates: { canonical: "/" },
     icons: {
       icon: [
         { url: "/favicon.ico", sizes: "48x48", type: "image/x-icon" },
@@ -90,6 +90,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: seo.defaultTitle,
       description: seo.defaultDescription,
       ...(seo.twitterHandle ? { creator: seo.twitterHandle } : {}),
+      ...(seo.ogImage ? { images: [seo.ogImage] } : {}),
     },
   };
 }

@@ -2,16 +2,19 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getCachedServiceOptions } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import { getSettings } from "@/lib/settings";
 import InquiryForm from "@/components/public/InquiryForm";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description: "Start a project with Hammad Saif Corp. Serving clients across Australia, Europe and worldwide.",
-  alternates: { canonical: siteUrl("/contact") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata({
+    title: "Contact",
+    description: "Start a project with Hammad Saif Corp. Serving clients across Australia, Europe and worldwide.",
+    path: "/contact",
+  });
+}
 
 export default async function ContactPage() {
   const [general, formSettings, services] = await Promise.all([
@@ -23,8 +26,20 @@ export default async function ContactPage() {
   const mailto = `mailto:${general.email}?subject=${encodeURIComponent(general.emailSubject)}`;
   const waHref = `https://wa.me/${general.whatsappNumber}`;
 
+  const contactSchema = {
+    "@context": "https://schema.org",
+    "@type": "ContactPage",
+    "@id": `${siteUrl("/contact")}#webpage`,
+    url: siteUrl("/contact"),
+    name: `Contact ${general.legalName}`,
+    description: "Start a project with Hammad Saif Corp. Serving clients across Australia, Europe and worldwide.",
+    mainEntity: { "@id": `${siteUrl()}/#organization` },
+  };
+
   return (
-    <section id="inquiry" className="mx-auto max-w-7xl px-5 sm:px-8 py-16 sm:py-24">
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(contactSchema) }} />
+      <section id="inquiry" className="mx-auto max-w-7xl px-5 sm:px-8 py-16 sm:py-24">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         <div className="lg:col-span-5 space-y-6">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Contact</p>
@@ -73,5 +88,6 @@ export default async function ContactPage() {
         </div>
       </div>
     </section>
+    </>
   );
 }

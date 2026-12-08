@@ -105,7 +105,7 @@ async function main() {
           currency: "USD",
           pricingNote: "Tailored to scope — request a custom quote.",
           showPricing: false,
-          seoTitle: `${svc.name} | Hammad Saif Corp.`,
+          seoTitle: svc.name,
           metaDescription: svc.summary,
           status: "PUBLISHED",
           order: serviceOrder++,
@@ -182,7 +182,7 @@ async function main() {
     {
       slug: "privacy-policy",
       title: "Privacy Policy",
-      metaTitle: "Privacy Policy | Hammad Saif Corp.",
+      metaTitle: "Privacy Policy",
       metaDescription: "How Hammad Saif Corp. collects, uses, and protects information submitted through our website.",
       content: `<h2>1. Who we are</h2>
 <p>Hammad Saif Corp. ("we", "us") provides web development, software engineering, search engine optimisation and automation services to businesses internationally, with a primary focus on Australia and Europe.</p>
@@ -197,7 +197,7 @@ async function main() {
     {
       slug: "terms-and-conditions",
       title: "Terms & Conditions",
-      metaTitle: "Terms & Conditions | Hammad Saif Corp.",
+      metaTitle: "Terms & Conditions",
       metaDescription: "Terms governing the use of the Hammad Saif Corp. website and project inquiries.",
       content: `<h2>1. Website use</h2>
 <p>This website provides general information about Hammad Saif Corp. and our services. Using this website or submitting an inquiry does not create a binding client relationship until a written proposal or agreement is signed by both parties.</p>
@@ -213,7 +213,7 @@ async function main() {
     {
       slug: "cookie-policy",
       title: "Cookie Policy",
-      metaTitle: "Cookie Policy | Hammad Saif Corp.",
+      metaTitle: "Cookie Policy",
       metaDescription: "Information about the strictly necessary and optional first-party analytics cookies used on Hammad Saif Corp..",
       content: `<h2>1. What cookies we use</h2>
 <p>We keep cookies minimal. We do not load third-party advertising networks or cross-site tracking pixels.</p>
@@ -263,7 +263,7 @@ async function main() {
       publishedAt: new Date("2025-03-15T09:00:00Z"),
       readingMinutes: 3,
       categoryId: autoCat.id,
-      metaTitle: "Why Technical SEO Starts Before Code | Hammad Saif Corp.",
+      metaTitle: "Why Technical SEO Starts Before Code",
       metaDescription: "Practical technical SEO foundations: server rendering, structured data and Core Web Vitals for international websites.",
     },
     {
@@ -282,7 +282,7 @@ async function main() {
       publishedAt: new Date("2025-04-02T09:00:00Z"),
       readingMinutes: 4,
       categoryId: engCat.id,
-      metaTitle: "n8n vs Zapier vs Make for Business Automation | Hammad Saif Corp.",
+      metaTitle: "n8n vs Zapier vs Make for Business Automation",
       metaDescription: "How to choose between n8n, Zapier and Make.com for reliable, cost-effective business workflow automation.",
     },
   ];

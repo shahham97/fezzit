@@ -1,6 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ADMIN_INTERNAL_PREFIX, isAdminHost } from "@/lib/hosts";
+import { ADMIN_INTERNAL_PREFIX, isAdminHost, stripPort } from "@/lib/hosts";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
+
+function getCanonicalHost(): string | null {
+  try {
+    const raw = process.env.NEXT_PUBLIC_SITE_URL;
+    if (!raw) return null;
+    return stripPort(new URL(raw).host);
+  } catch {
+    return null;
+  }
+}
+
+function isLocalHost(host: string): boolean {
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+function isWwwCounterpart(reqHost: string, canonicalHost: string): boolean {
+  if (canonicalHost.startsWith("www.")) {
+    return reqHost === canonicalHost.slice(4);
+  }
+  return reqHost === `www.${canonicalHost}`;
+}
 
 /**
  * Host-based routing:
@@ -9,7 +30,7 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
  */
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  // Use the Host header only (Vercel sets it from the requested domain; x-forwarded-* is not trusted here).
+  // Use the Host header only (x-forwarded-* is not trusted here).
   const host = req.headers.get("host");
   const admin = isAdminHost(host);
 
@@ -62,6 +83,20 @@ export function middleware(req: NextRequest) {
   ) {
     return NextResponse.rewrite(new URL("/__not-found", req.url));
   }
+
+  const reqHost = host ? stripPort(host) : null;
+  const canonicalHost = getCanonicalHost();
+  if (reqHost && canonicalHost && !isLocalHost(reqHost) && !isLocalHost(canonicalHost)) {
+    if (isWwwCounterpart(reqHost, canonicalHost)) {
+      return NextResponse.redirect(`https://${canonicalHost}${pathname}${search}`, 308);
+    }
+    if (reqHost !== canonicalHost) {
+      const res = NextResponse.next();
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    }
+  }
+
   return NextResponse.next();
 }
 

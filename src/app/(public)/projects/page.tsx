@@ -1,22 +1,51 @@
 import type { Metadata } from "next";
 import { getCachedProjects } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import ProjectCard from "@/components/public/ProjectCard";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Our Projects",
-  description: "Explore live websites and digital platforms delivered by Hammad Saif Corp.",
-  alternates: { canonical: siteUrl("/projects") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const projects = await getCachedProjects();
+  return buildPageMetadata({
+    title: "Our Projects",
+    description: "Explore live websites and digital platforms delivered by Hammad Saif Corp.",
+    path: "/projects",
+    noindex: projects.length === 0,
+  });
+}
 
 export default async function ProjectsPage() {
   const projects = await getCachedProjects();
 
+  const collectionSchema =
+    projects.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          "@id": `${siteUrl("/projects")}#webpage`,
+          url: siteUrl("/projects"),
+          name: "Our Projects",
+          description: "Explore live websites and digital platforms delivered by Hammad Saif Corp.",
+          mainEntity: {
+            "@type": "ItemList",
+            itemListElement: projects.map((project, idx) => ({
+              "@type": "ListItem",
+              position: idx + 1,
+              name: project.title,
+              url: project.url,
+            })),
+          },
+        }
+      : null;
+
   return (
     <>
+      {collectionSchema && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
+      )}
       <section className="border-b border-white/[0.07] py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 max-w-3xl space-y-4">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Our Projects</p>

@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import { getCachedReviews } from "@/lib/cache";
 import { env } from "@/lib/env";
-import { siteUrl } from "@/lib/hosts";
+import { buildPageMetadata } from "@/lib/seo";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Client Reviews",
-  description: "Permissioned feedback from businesses partnering with Hammad Saif Corp.",
-  alternates: { canonical: siteUrl("/reviews") },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const showSamples = env().SHOW_SAMPLE_REVIEWS === "true";
+  const reviews = await getCachedReviews(showSamples);
+  return buildPageMetadata({
+    title: "Client Reviews",
+    description: "Permissioned feedback from businesses partnering with Hammad Saif Corp.",
+    path: "/reviews",
+    noindex: reviews.length === 0,
+  });
+}
 
 export default async function ReviewsPage() {
   const showSamples = env().SHOW_SAMPLE_REVIEWS === "true";

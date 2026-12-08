@@ -4,29 +4,30 @@ import { notFound } from "next/navigation";
 import { getCachedServiceBySlug } from "@/lib/cache";
 import { siteUrl } from "@/lib/hosts";
 import { sanitizeRichText } from "@/lib/sanitize";
+import { absoluteUrl, buildPageMetadata } from "@/lib/seo";
 import { getServiceBlueprint } from "@/lib/service-sections";
 import { formatMoney } from "@/lib/utils";
 import ServiceIcon from "@/components/public/ServiceIcon";
 import CtaSection from "@/components/public/CtaSection";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const data = await getCachedServiceBySlug(slug);
-  if (!data) return { title: "Service not found" };
+  if (!data) {
+    return {
+      title: "Service not found",
+      robots: { index: false, follow: false },
+    };
+  }
   const { service } = data;
-  return {
+  return buildPageMetadata({
     title: service.seoTitle || service.name,
     description: service.metaDescription || service.summary,
-    alternates: { canonical: siteUrl(`/services/${service.slug}`) },
-    openGraph: {
-      title: service.seoTitle || service.name,
-      description: service.metaDescription || service.summary,
-      url: siteUrl(`/services/${service.slug}`),
-      ...(service.coverImage ? { images: [{ url: service.coverImage }] } : {}),
-    },
-  };
+    path: `/services/${service.slug}`,
+    image: service.coverImage,
+  });
 }
 
 export default async function ServiceDetailPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -49,14 +50,36 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   else if (service.pricingType === "RANGE" && from && to)
     priceDisplay = `${formatMoney(from, service.currency)} – ${formatMoney(to, service.currency)}`;
 
+  const coverUrl = absoluteUrl(service.coverImage);
+  const serviceOffers =
+    service.showPricing && from
+      ? {
+          "@type": "Offer",
+          priceCurrency: service.currency,
+          ...(service.pricingType === "RANGE" && to
+            ? {
+                priceSpecification: {
+                  "@type": "PriceSpecification",
+                  priceCurrency: service.currency,
+                  minPrice: from,
+                  maxPrice: to,
+                },
+              }
+            : { price: from }),
+        }
+      : undefined;
+
   const serviceSchema = {
     "@context": "https://schema.org",
     "@type": "Service",
     name: service.name,
     description: service.summary,
-    provider: { "@type": "Organization", name: "Hammad Saif Corp.", url: siteUrl() },
+    provider: { "@id": `${siteUrl()}/#organization` },
     areaServed: ["Australia", "Europe", "Worldwide"],
     url: siteUrl(`/services/${service.slug}`),
+    ...(service.category?.name ? { serviceType: service.category.name } : {}),
+    ...(coverUrl ? { image: coverUrl } : {}),
+    ...(serviceOffers ? { offers: serviceOffers } : {}),
   };
 
   const breadcrumbSchema = {
@@ -167,6 +190,8 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <img
               src={service.coverImage}
               alt={service.name}
+              fetchPriority="high"
+              decoding="async"
               className="w-full max-h-[420px] object-cover rounded-2xl border border-white/10"
             />
           )}

@@ -9,7 +9,7 @@ import CtaSection from "@/components/public/CtaSection";
 import MotionReveal from "@/components/public/MotionReveal";
 import { formatDate } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
   const showSamples = env().SHOW_SAMPLE_REVIEWS === "true";

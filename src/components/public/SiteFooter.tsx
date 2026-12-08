@@ -21,7 +21,7 @@ export default function SiteFooter({
           <div className="md:col-span-4 space-y-4">
             <Link href="/" className="inline-block" aria-label={general.legalName}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/hs-logo-dark.svg" alt={general.legalName} className="h-10 w-auto" />
+              <img src="/brand/hs-logo-dark.svg" alt={general.legalName} width={35} height={40} loading="lazy" className="h-10 w-auto" />
             </Link>
             <p className="text-sm text-steel leading-relaxed max-w-sm">{general.description}</p>
             <p className="text-xs text-steel/80">{general.serviceArea}</p>
