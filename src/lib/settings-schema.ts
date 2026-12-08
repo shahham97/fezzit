@@ -105,7 +105,7 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
     tagline: "Engineered for Momentum.",
     description:
       "Hammad Saif Corp. designs, develops and automates digital products for ambitious businesses across Australia and Europe.",
-    email: "developerforhirre@gmail.com",
+    email: "support@hammadsaif.tech",
     emailSubject: "Project inquiry — Hammad Saif Corp.",
     whatsappNumber: "923334124394",
     phoneDisplay: "+92 333 412 4394",
@@ -191,9 +191,9 @@ export const settingsDefaults: { [K in SettingsKey]: Settings<K> } = {
   },
   email: {
     fromName: "Hammad Saif Corp.",
-    fromEmail: "",
+    fromEmail: "info@hammadsaif.tech",
     adminRecipient: "",
-    replyTo: "",
+    replyTo: "support@hammadsaif.tech",
   },
   analytics: {
     enabled: true,

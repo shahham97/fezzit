@@ -10,6 +10,8 @@ const schema = z.object({
   CRON_SECRET: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM_EMAIL: z.string().optional(),
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
+  INBOUND_FORWARD_TO: z.string().optional(),
   ADMIN_NOTIFICATION_EMAIL: z.string().optional(),
   SHOW_SAMPLE_REVIEWS: z.enum(["true", "false"]).default("false"),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),

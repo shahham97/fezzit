@@ -192,7 +192,7 @@ async function main() {
 <h2>3. How we use your information</h2>
 <p>We use inquiry details solely to respond to your request, prepare proposals, and manage ongoing client communication. We send transactional confirmation emails via Resend.</p>
 <h2>4. Data retention and your rights</h2>
-<p>Depending on your jurisdiction (including GDPR in Europe and the Australian Privacy Principles), you may request access to, correction of, or deletion of your personal information at any time by emailing <a href="mailto:developerforhirre@gmail.com">developerforhirre@gmail.com</a>.</p>`,
+<p>Depending on your jurisdiction (including GDPR in Europe and the Australian Privacy Principles), you may request access to, correction of, or deletion of your personal information at any time by emailing <a href="mailto:support@hammadsaif.tech">support@hammadsaif.tech</a>.</p>`,
     },
     {
       slug: "terms-and-conditions",
@@ -208,7 +208,7 @@ async function main() {
 <h2>4. Limitation of liability</h2>
 <p>We take care to keep website information accurate and available, but provide the site on an "as is" basis to the extent permitted by applicable law.</p>
 <h2>5. Contact</h2>
-<p>Questions about these terms may be sent to <a href="mailto:developerforhirre@gmail.com">developerforhirre@gmail.com</a>.</p>`,
+<p>Questions about these terms may be sent to <a href="mailto:support@hammadsaif.tech">support@hammadsaif.tech</a>.</p>`,
     },
     {
       slug: "cookie-policy",
